@@ -184,6 +184,92 @@ def check_tools():
     return out
 
 
+def check_deep():
+    """3.2: the self-test on the real receiver - the Quran text, drawing speed, the quiz, the sync."""
+    out = []
+    from . import guard, quiz, syncpro, studio
+    # the seal of the Quran data
+    try:
+        n, bad, missing, state = guard.seal_verify()
+        if state == "noseal":
+            out.append((WARN, u"ختم بيانات المصحف", u"ملف الختم غير موجود", u"أعد تثبيت البلاجين"))
+        elif bad:
+            out.append((BAD, u"ختم بيانات المصحف", u"ملفات تغيّرت: %s" % u"، ".join(bad[:4]),
+                        u"ملف تالف - أعد تثبيت البلاجين فوراً"))
+        else:
+            out.append((OK, u"ختم بيانات المصحف", u"%d ملف مطابق للأصل%s" % (
+                n, (u" (%d ملف يأتي كباقة)" % len(missing)) if missing else u""), u""))
+    except Exception as e:
+        out.append((WARN, u"ختم بيانات المصحف", _err(e), u""))
+    # the whole Quran is there: 114 surahs, 6236 ayat
+    try:
+        t0 = time.time()
+        total, short = 0, []
+        counts = studio.ayah_counts()
+        for sn in range(1, 115):
+            vs = extras.local_verses(sn) or []
+            total += len(vs)
+            if len(vs) != counts[sn - 1]:
+                short.append(sn)
+        if total == 6236 and not short:
+            out.append((OK, u"نص المصحف", u"114 سورة، 6236 آية كاملة (%.1f ث)" % (time.time() - t0), u""))
+        else:
+            out.append((BAD, u"نص المصحف", u"%d آية، سور ناقصة: %s" % (total, short[:6]), u"أعد تثبيت البلاجين"))
+    except Exception as e:
+        out.append((BAD, u"نص المصحف", _err(e), u"أعد تثبيت البلاجين"))
+    # how fast this receiver draws a line of the Quran
+    try:
+        from . import qtext
+        line = u"بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ %d" % (int(time.time()) % 1000)
+        t0 = time.time()
+        qtext.render(line, 30, 0xffffff, 56)
+        ms = int((time.time() - t0) * 1000)
+        out.append((OK if ms < 400 else WARN, u"سرعة رسم سطر من المصحف", u"%d ms" % ms,
+                    u"" if ms < 400 else u"الجهاز بطيء في الرسم - الرسم يتم في الخلفية فلا يوقف الشاشة"))
+    except Exception as e:
+        out.append((BAD, u"رسم نص المصحف", _err(e), u"صور الحروف ناقصة - أعد التثبيت"))
+    # the quiz makes right questions
+    try:
+        okq = 0
+        for i in range(12):
+            q = quiz.make(1 + i % 3, seed=1000 + i)
+            if q and 0 <= q["ok"] < len(q["opts"]) and len(set(q["opts"])) == len(q["opts"]):
+                okq += 1
+        out.append((OK if okq == 12 else BAD, u"المسابقة", u"%d/12 سؤالاً سليماً" % okq, u""))
+    except Exception as e:
+        out.append((BAD, u"المسابقة", _err(e), u""))
+    # ffmpeg can hear the pauses (the filter the auto sync needs)
+    try:
+        ff = syncpro.ffmpeg_path()
+        if not ff:
+            out.append((WARN, u"التزامن التلقائي", u"ffmpeg غير مثبّت", u"ثبّته: opkg install ffmpeg (المزامنة اليدوية تعمل بدونه)"))
+        else:
+            import struct, wave, math
+            wav = "/tmp/sqh_selftest.wav"
+            w = wave.open(wav, "wb")
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            fr = []
+            for i in range(8000 * 3):
+                tt = i / 8000.0
+                v = 0.0 if 1.0 <= tt < 2.0 else 0.5 * math.sin(2 * math.pi * 220 * tt)
+                fr.append(struct.pack("<h", int(v * 30000)))
+            w.writeframes(b"".join(fr))
+            w.close()
+            t0 = time.time()
+            dur, sils = syncpro.detect(wav, timeout=60)
+            os.remove(wav)
+            good = len(sils) == 1 and abs(sils[0][0] - 1.0) < 0.2 and abs(sils[0][1] - 2.0) < 0.2
+            out.append((OK if good else BAD, u"التزامن التلقائي (ffmpeg)",
+                        u"يسمع الوقف بدقة (%.1f ث)" % (time.time() - t0) if good else u"لم يجد الوقف: %r" % (sils,),
+                        u"" if good else u"نسخة ffmpeg على الجهاز بلا فلتر silencedetect - استخدم المزامنة اليدوية"))
+        out.append((OK, u"تلاوات لها مزامنة محفوظة", u"%d" % syncpro.count(), u""))
+    except Exception as e:
+        out.append((WARN, u"التزامن التلقائي (ffmpeg)", _err(e), u""))
+    return out
+
+
 def run(hooks=None, progress=None):
     """Run all checks.  hooks: {'enigma': callable -> [(state,title,detail,hint)]}."""
     rows = []
@@ -204,6 +290,15 @@ def run(hooks=None, progress=None):
     add(check_reader())
     add(check_disk())
     add(check_tools())
+    try:
+        add(check_deep())
+    except Exception as e:
+        add([(WARN, u"الفحص العميق", _err(e), u"")])
+    if hooks and hooks.get("plugin"):
+        try:
+            add(hooks["plugin"]())
+        except Exception as e:
+            add([(WARN, u"فحوصات البلاجين", _err(e), u"")])
     if hooks and hooks.get("enigma"):
         try:
             add(hooks["enigma"]())

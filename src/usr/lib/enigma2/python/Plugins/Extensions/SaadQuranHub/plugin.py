@@ -82,13 +82,14 @@ from . import i18n
 from . import hddcache
 from . import dlna
 from . import syncpro
+from . import guard
 from . import quiz
 from . import safeupdate
 from . import packs
 from . import house
 from . import ui
 
-PLUGIN_VERSION = "2.1"
+PLUGIN_VERSION = "2.2"
 GITHUB_REPO = "Saadmelshepiny/SaadQuranHub"
 GITHUB_INFO = "https://raw.githubusercontent.com/%s/main/version.json" % GITHUB_REPO
 
@@ -1630,7 +1631,16 @@ class Hub16Bg(object):
         self.cfg["gh_checked"] = int(time.time())
 
         def job():
-            return json.loads(data.http_text(GITHUB_INFO, 20))
+            res = json.loads(data.http_text(GITHUB_INFO, 20))
+            if self.cfg.get("beta_channel"):           # 3.2: the test channel gets a release a week early
+                try:
+                    beta = json.loads(data.http_text(GITHUB_INFO.replace("version.json", "beta.json"), 20))
+                    if beta.get("version") and vtuple(beta["version"]) > vtuple(res.get("version", "0")):
+                        beta["notes"] = u"(تجريبي) " + beta.get("notes", u"")
+                        res = beta
+                except Exception:
+                    pass
+            return res
 
         def done(res):
             if isinstance(res, Exception) or not isinstance(res, dict) or not res.get("version"):
@@ -1930,6 +1940,8 @@ class Hub16Bg(object):
             u"• /now التشغيل الآن وأزرار التحكم\n• /radio الإذاعات\n• /lib مكتبتي (تشغيل أو إرسال الملفات)\n"
             u"• /dl حالة التنزيلات\n• /ayah آية اليوم\n• /marks علاماتي\n• /speed سرعة التلاوة\n• /stop إيقاف\n"
             u"• /wird ورد الحفظ الآن\n• /backup نسخة احتياطية (أرسل الملف لاحقاً للاستعادة)\n• /station رابط إذاعتي الخاصة\n"
+            u"• /selftest فحص ذاتي شامل على الجهاز • /report تقرير الأسبوع • /stalls توقفات الشاشة\n"
+            u"• /timings تصدير توقيتات الآيات التي ضبطتها • /safe off إلغاء الوضع الآمن\n"
             u"• /quiz سؤال في مسابقة القرآن (/quiz 3 للمستوى الصعب) • /top الترتيب\n"
             u"• /khatma الختمة الجماعية (احجز جزءاً ثم علّمه بعد قراءته)\n"
             u"• لإضافة البوت لمجموعة الأسرة: أضفه للمجموعة ثم اكتب فيها /link\n"
@@ -1959,6 +1971,20 @@ class Hub16Bg(object):
             b.send(chat, self.HELP, reply_kb=tgbot.MAIN_KB)
         elif cmd == u"/quiz" or text == u"🧠 مسابقة":
             self.tg_quiz(chat, arg)
+        elif cmd == u"/selftest":
+            b.send(chat, u"🧪 بدأ الفحص الذاتي على الجهاز... يصل التقرير خلال دقيقة أو دقيقتين")
+            self.self_test(lambda txt: [b.send(chat, part) for part in txt])
+        elif cmd == u"/report":
+            b.send(chat, guard.weekly_text(self.cfg, PLUGIN_VERSION))
+        elif cmd == u"/stalls":
+            b.send(chat, self.stall.text(12) if self.stall else u"كاشف التهنيج لم يبدأ بعد")
+        elif cmd == u"/safe":
+            if arg.strip().lower() in (u"off", u"0", u"إلغاء"):
+                guard.safe_off(self.cfg)
+                self.save()
+            b.send(chat, u"🛟 الوضع الآمن: %s" % (u"يعمل" if self.cfg.get("safe_mode") else u"متوقف"))
+        elif cmd == u"/timings":
+            self.tg_timings(chat)
         elif cmd == u"/top":
             b.send(chat, quiz.board_text(self.cfg))
         elif cmd == u"/khatma" or text == u"📗 الختمة الجماعية":
@@ -2544,8 +2570,15 @@ class Hub17Bg(object):
 
 
 
-BUILD = 34             # one number for both editions (the "what's new" screen and the changelog)
+BUILD = 35             # one number for both editions (the "what's new" screen and the changelog)
 CHANGELOG = [
+    (35, [u"🧊 كاشف التهنيج: يسجّل أي توقف للشاشة والسطر المسؤول عنه (MENU ← الثبات والثقة، أو /stalls في البوت)",
+          u"🧪 فحص ذاتي شامل على جهازك: نص المصحف (6236 آية)، الختم، سرعة الرسم، كل الشاشات، الأزرار، ffmpeg، البوت - والتقرير يصل على تليجرام بالأمر /selftest",
+          u"📜 ختم بيانات المصحف: بصمة لكل ملف تُفحص بعد كل تشغيل، وأي تغيير في النص يُنبَّه عليه فوراً",
+          u"🛟 الوضع الآمن بعد انهيارين بسبب البلاجين، و🎛 مفتاح لكل ميزة كبيرة",
+          u"📊 تقرير أسبوعي على تليجرام (السبت 10 صباحاً، أو /report)",
+          u"🎯 تأكيد التزامن التلقائي (✅ مضبوط / ❌ غير مضبوط)، ومكتبة توقيتات مشتركة على GitHub، وتصدير توقيتاتك بالأمر /timings",
+          u"🧪 قناة تجريبية للتحديثات، وترجمة المزايا الجديدة للإنجليزية والفرنسية والتركية والأردية"]),
     (34, [u"🧠 مسابقة القرآن: أسئلة تُصنع من نص المصحف (من أي سورة، أكمل الآية، الآية التالية، الجزء، عدد الآيات، مكية/مدنية، ترتيب السور) بثلاثة مستويات - على التلفزيون بأزرار الألوان، وفي تليجرام كاختبار تظهر فيه الإجابة الصحيحة فور الاختيار، مع ترتيب أسبوعي وسؤال يومي",
           u"👪 البوت في مجموعة الأسرة: أضفه للمجموعة واكتب /link، فيلعب الجميع المسابقة ويشاركون في الختمة",
           u"📗 الختمة الجماعية في تليجرام: كل فرد يحجز أجزاءه ويعلّمها بعد قراءتها، والبوت يتابع التقدم",
@@ -2604,6 +2637,10 @@ def note_error(line):
     if any(w in line for w in _ERR_WORDS):
         ERRBUF.append(u"%s %s" % (time.strftime("%H:%M:%S"), line))
         del ERRBUF[:-40]
+        _ERRCOUNT[0] += 1
+
+
+_ERRCOUNT = [0]
 
 
 def whats_new_text(since=0):
@@ -3224,7 +3261,7 @@ class Hub19Bg(object):
                                  self.cfg.get("reader_font", 1), self.cfg.get("tajweed", True))
 
     def mpre_tick(self, lt):
-        if not self.cfg.get("mushaf_pre", True) or not img_text() or not data.home_dir() or self.mpre is not None:
+        if not guard.feat(self.cfg, "mushaf_pre") or not img_text() or not data.home_dir() or self.mpre is not None:
             return
         st = self.cfg.get("mpre") or {}
         if st.get("sig") == self.mpre_sig() and st.get("page", 0) >= 604:
@@ -3646,6 +3683,7 @@ class Hub31Bg(object):
             return
         right = int(pa["option_ids"][0]) == int(p_[0])
         quiz.score(self.cfg, _tg_name(pa.get("user")), right, int(p_[1]))
+        guard.bump(self.cfg, "quiz")
         self.save()
 
     def quiz_daily(self):
@@ -3753,18 +3791,22 @@ class Hub31Bg(object):
         if self._t31 is None:
             self._t31 = {"crash": 0, "mem": 0, "low": False}
         t = self._t31
-        if now - self.boot > 90 and now - t["crash"] > 1800:
+        if now - self.boot > 5 and now - t["crash"] > 1800 and guard.feat(self.cfg, "blackbox"):
             t["crash"] = now
             self.crash_check()
-        if now - t["mem"] > 60:
+        if now - t["mem"] > 60 and guard.feat(self.cfg, "mem_guard"):
             t["mem"] = now
             self.mem_guard()
+        try:
+            self.tick32(now)
+        except Exception as e:
+            qlog("tick32: %r" % (e,))
         lt = time.localtime(now)
         hm = "%02d:%02d" % (lt.tm_hour, lt.tm_min)
         today = time.strftime("%Y-%m-%d", lt)
         fired = self.cfg.setdefault("fired31", {})
         qt = self.cfg.get("quiz_time", "21:00")
-        if qt and qt == hm and fired.get("quiz") != today:
+        if qt and qt == hm and fired.get("quiz") != today and guard.feat(self.cfg, "daily_quiz"):
             fired["quiz"] = today
             self.save()
             self.quiz_daily()
@@ -3819,6 +3861,15 @@ class Hub31Bg(object):
             for mt_, p_, txt in out:
                 qlog(u"CRASH %s: %s" % (p_, txt.replace(u"\n", u" | ")[:600]))
                 ours = u"SaadQuranHub" in txt
+                guard.bump(self.cfg, "crashes")
+                if ours:
+                    guard.bump(self.cfg, "our_crashes")
+                    if guard.note_own_crash(self.cfg, mt_):
+                        self.save()
+                        self.tg_notify(u"🛟 الوضع الآمن يعمل الآن: البلاجين سبّب انهيارين خلال يوم، فأُطفئت المزايا الثقيلة "
+                                       u"(عرض الآية الجارية، موجة الصوت، التزامن التلقائي، تجهيز المصحف).\n"
+                                       u"لإلغائه: MENU ← 🛡 الثبات والثقة، أو اكتب /safe off")
+                        popup(u"🛟 Saad Quran Hub يعمل في الوضع الآمن بعد انهيارين.\nMENU ← الثبات والثقة لإلغائه", 12)
                 self.tg_notify(u"🛑 انهارت واجهة الجهاز %s\n%s%s\n\n%s" % (
                     time.strftime("%m-%d %H:%M", time.localtime(mt_)),
                     u"(السبب من البلاجين)\n" if ours else u"", p_, txt[-1500:]))
@@ -3843,6 +3894,8 @@ class Hub31Bg(object):
         look in /tmp, decoded pictures in RAM) before the receiver gets slow."""
         free = self.mem_free_mb()
         t = self._t31 or {}
+        if free is not None and free <= int(self.cfg.get("mem_low_mb", 40)) and not (self._t31 or {}).get("low"):
+            guard.bump(self.cfg, "mem_low")
         if free is None or (free > int(self.cfg.get("mem_low_mb", 40)) and not force):
             t["low"] = False
             return free
@@ -3868,7 +3921,200 @@ class Hub31Bg(object):
         return free
 
 
-class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg):
+class Hub32Bg(object):
+    """3.2: stability and trust - the stall watch, the seal of the Quran data, the self-test on the
+    real receiver, the weekly report, the beta channel."""
+    stall = None
+    _t32 = None
+
+    def tick32(self, now):
+        if self._t32 is None:
+            self._t32 = {"seal": False, "errs": _ERRCOUNT[0], "plays": _PLAYCOUNT[0], "saved": now}
+        t = self._t32
+        # the stall watch (a heartbeat of the GUI thread, 4 times a second)
+        if guard.feat(self.cfg, "stall_watch"):
+            if self.stall is None:
+                self.stall = guard.StallWatch(qlog)
+                self.stall_timer, self._cstall = make_timer(self.stall.beat)
+                self.stall_timer.start(250, False)
+                self.stall.start()
+            self.stall.on = True
+        elif self.stall is not None:
+            self.stall.on = False
+        dirty = False
+        if self.stall is not None:
+            for _w, dur, ours, _where, _c in self.stall.take_new():
+                if ours:
+                    guard.bump(self.cfg, "stalls", 1, peak=dur)
+                    dirty = True
+        for key, counter in (("errs", _ERRCOUNT), ("plays", _PLAYCOUNT)):
+            if counter[0] != t[key]:
+                guard.bump(self.cfg, "errors" if key == "errs" else "plays", counter[0] - t[key])
+                t[key] = counter[0]
+                dirty = True
+        if syncpro.AUTO.made:
+            guard.bump(self.cfg, "synced", syncpro.AUTO.made)
+            syncpro.AUTO.made = 0
+            dirty = True
+        if dirty and now - t["saved"] > 600:
+            t["saved"] = now
+            self.save()
+        # the seal of the Quran data: once after every start, in the background
+        if not t["seal"] and now - self.boot > 60:
+            t["seal"] = True
+            self.seal_check()
+        # the weekly report: Saturday morning
+        lt = time.localtime(now)
+        fired = self.cfg.setdefault("fired31", {})
+        wk = time.strftime("%Y-%W", lt)
+        if (lt.tm_wday == 5 and lt.tm_hour == 10 and fired.get("weekly") != wk
+                and guard.feat(self.cfg, "weekly_report") and self.bot is not None):
+            fired["weekly"] = wk
+            self.save()
+            self.tg_notify(guard.weekly_text(self.cfg, PLUGIN_VERSION))
+
+    seal_state = None
+
+    def seal_check(self, done=None):
+        def ok(res):
+            n, bad, missing, state = res
+            self.seal_state = res
+            if state == "bad":
+                msg = (u"🚨 ملفات بيانات المصحف تغيّرت عن الأصل: %s\nأعد تثبيت البلاجين فوراً - لا تعتمد على النص حتى ذلك."
+                       % u"، ".join(bad[:5]))
+                qlog("SEAL error: %s" % u", ".join(bad))
+                popup(msg, 20)
+                self.tg_notify(msg)
+            if done:
+                done(res)
+        self.runner.run(guard.seal_verify, ok, lambda e: qlog("seal: %r" % (e,)))
+
+    # -- the self-test -----------------------------------------------------------------------
+    def diag_plugin_checks(self):
+        """(GUI thread) the plugin's own checks for the self-test: every skin, the keys, the bot,
+        the stalls and the crashes."""
+        rows = []
+        import xml.etree.ElementTree as ET
+        keep = self.cfg.get("theme"), self.cfg.get("hide_keys")
+        bad = []
+        try:
+            for ti in range(len(THEMES)):
+                for hk in (False, True):
+                    self.cfg["theme"], self.cfg["hide_keys"] = ti, hk
+                    try:
+                        root = ET.fromstring(_build_skin(ti))
+                        for el in root:
+                            x, y = [int(v) for v in el.get("position").split(",")]
+                            w, h = [int(v) for v in el.get("size").split(",")]
+                            if x < 0 or y < 0 or x + w > p(1280) + 1 or y + h > p(720) + 1:
+                                bad.append(u"%s/%s" % (THEMES[ti]["name"], el.get("name") or el.tag))
+                    except Exception as e:
+                        bad.append(u"%s: %s" % (THEMES[ti]["name"], e))
+        finally:
+            self.cfg["theme"], self.cfg["hide_keys"] = keep
+        rows.append((not bad, u"شاشات المظاهر الخمسة", u"سليمة (بالأزرار وبدونها)" if not bad else u"؛ ".join(bad[:3]), u""))
+        # the keys the plugin listens to exist in this image's keymap
+        try:
+            km = None
+            for pth in ("/usr/share/enigma2/keymap.xml", "/usr/share/enigma2/keymaps/keymap.xml"):
+                if os.path.exists(pth):
+                    km = open(pth).read()
+                    break
+            if km is None:
+                rows.append((None, u"خريطة أزرار الجهاز", u"لم أجد keymap.xml", u""))
+            else:
+                need = (("MENU", ("mainMenu", "menu")), ("INFO", ("showEventInfo", "InfoPressed", "info")),
+                        ("OK", ("ok",)), ("الألوان", ("red", "green", "yellow", "blue")))
+                miss = [lab for lab, names in need if not any(('mapto="%s"' % n_) in km for n_ in names)]
+                rows.append((not miss, u"أزرار الريموت", u"كلها معرّفة في صورة الجهاز" if not miss else u"غير معرّفة: %s" % u"، ".join(miss),
+                             u"" if not miss else u"أرسل لي نوع الصورة وإصدارها"))
+        except Exception as e:
+            rows.append((None, u"خريطة أزرار الجهاز", u"%s" % e, u""))
+        # the bot
+        if self.bot is None:
+            rows.append((None, u"بوت تليجرام", u"غير مفعّل", u""))
+        else:
+            err = getattr(self.bot, "error", None)
+            rows.append((True if not err else None, u"بوت تليجرام",
+                         u"يعمل (%d رسالة، %d مالك، %d مجموعة)" % (getattr(self.bot, "sent", 0), len(self.tg_owners()), len(self.tg_groups()))
+                         if not err else u"آخر خطأ: %s" % err, u""))
+        # stalls, crashes, safe mode
+        if self.stall is None:
+            rows.append((None, u"كاشف التهنيج", u"لم يبدأ بعد (يبدأ بعد دقيقة من التشغيل)", u""))
+        else:
+            ours = [e for e in self.stall.events if e[2]]
+            rows.append((True if not ours else None, u"توقفات الشاشة بسبب البلاجين",
+                         u"لا يوجد منذ تشغيل الجهاز" if not ours else u"%d (أطولها %.1f ث) آخرها عند %s" % (
+                             len(ours), max(e[1] for e in ours), ours[-1][3]),
+                         u"" if not ours else u"أرسل لي نتيجة /stalls"))
+        st = (self.cfg.get("stats") or {}).get("now") or {}
+        rows.append((True if not st.get("our_crashes") else False, u"انهيارات هذا الأسبوع",
+                     u"%d (منها %d بسبب البلاجين)" % (st.get("crashes", 0), st.get("our_crashes", 0)), u""))
+        rows.append((True if not self.cfg.get("safe_mode") else None, u"الوضع الآمن",
+                     u"متوقف (كل المزايا تعمل)" if not self.cfg.get("safe_mode") else u"يعمل - مزايا ثقيلة مطفأة",
+                     u"" if not self.cfg.get("safe_mode") else u"MENU ← الثبات والثقة لإلغائه"))
+        # the settings can be written
+        try:
+            d = data.home_dir()
+            if d:
+                tp = os.path.join(d, ".selftest")
+                with open(tp, "w") as f:
+                    f.write("ok")
+                os.remove(tp)
+                rows.append((True, u"الكتابة على القرص", d, u""))
+        except Exception as e:
+            rows.append((False, u"الكتابة على القرص", u"%s" % e, u"القرص للقراءة فقط أو ممتلئ"))
+        return rows
+
+    def self_test(self, deliver):
+        """Run every check on this receiver and hand the report (a list of message texts) to deliver."""
+        try:
+            gui_rows = self.diag_enigma_checks()
+        except Exception as e:
+            gui_rows = [(None, u"فحوصات الجهاز", u"%s" % e, u"")]
+        try:
+            gui_rows += self.diag_plugin_checks()
+        except Exception as e:
+            gui_rows.append((None, u"فحوصات البلاجين", u"%s" % e, u""))
+
+        def job():
+            return diag.run(None)
+
+        def done(rows):
+            if isinstance(rows, Exception):
+                rows = [(False, u"الفحص نفسه", u"%s" % rows, u"")]
+            rows = list(rows) + gui_rows
+            self.diag_rows = rows
+            ok, warn, bad = diag.summary(rows)
+            head = u"🧪 الفحص الذاتي - Saad Quran Hub %s\n%s\n✔ ناجح %d  •  ! تحذير %d  •  ✘ فشل %d" % (
+                PLUGIN_VERSION, time.strftime("%Y-%m-%d %H:%M"), ok, warn, bad)
+            probs = [diag.line(r) for r in rows if r[0] is not True]
+            good = [diag.line(r) for r in rows if r[0] is True]
+            parts = [head + (u"\n\nما يحتاج نظراً:\n" + u"\n".join(probs) if probs else u"\n\nكل شيء سليم ✅")]
+            body = u"ما نجح:\n" + u"\n".join(good)
+            while body:
+                parts.append(body[:3500])
+                body = body[3500:]
+            deliver(parts)
+        self.runner.run(job, done, done)
+
+    # -- the timings made here, to share ---------------------------------------------------------
+    def tg_timings(self, chat):
+        recs = syncpro.export_all()
+        if not recs:
+            return self.bot.send(chat, u"لا توجد توقيتات مؤكَّدة بعد.\nاضبط تلاوة يدوياً (🎯 من قائمة المشغّل) أو أكّد التزامن التلقائي "
+                                       u"(✅ التزامن مضبوط) ثم أعد الأمر.")
+        try:
+            path = "/tmp/saadquranhub_timings.json"
+            with open(path, "w") as f:
+                json.dump({"v": 1, "timings": recs}, f)
+            self.bot.send_document(chat, path, u"🎯 توقيتات %d تلاوة ضبطتها على جهازك.\nلإضافتها للمكتبة المشتركة لكل المستخدمين: "
+                                           u"أرسل هذا الملف لمطوّر البلاجين أو ارفعه في صفحة GitHub (Issues)." % len(recs))
+        except Exception as e:
+            self.bot.send(chat, u"تعذّر التصدير: %s" % e)
+
+
+class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg):
     """Everything that must survive closing/minimising the screen."""
 
     def __init__(self):
@@ -6120,14 +6366,17 @@ class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg):
 
     def auto_sync(self, n):
         """No exact timing for this recording: let the receiver listen to it in the background."""
-        if not self.cfg.get("auto_sync", True) or self.cur_live:
+        use_ff = guard.feat(self.cfg, "auto_sync")
+        use_lib = guard.feat(self.cfg, "lib_timings")
+        if not (use_ff or use_lib) or self.cur_live:
             return
         try:
             pp = self.play_pos()
             if not pp or pp[1] <= 30:
                 return
             url, src = self.sync_src()
-            if syncpro.AUTO.want(url, src, n, pp[1]):
+            if syncpro.AUTO.want(url, src, n, pp[1], use_ffmpeg=use_ff,
+                                 fetch=(lambda u: data.http_text(u, 12)) if use_lib else None):
                 qlog("auto sync: listening to %s" % url)
         except Exception as e:
             qlog("auto sync: %r" % (e,))
@@ -6671,7 +6920,11 @@ def _start_item_kept(self, item):
                 item = dict(item, url=u)
     except Exception as e:
         qlog("kept copy: %r" % (e,))
+    _PLAYCOUNT[0] += 1
     return _start_item_33(self, item)
+
+
+_PLAYCOUNT = [0]
 
 
 Background.start_item = _start_item_kept
@@ -9432,7 +9685,7 @@ class QuranHub(Screen):
         """The ayah being recited, centred in the now-playing bar - only when the timing of this
         recording is exact (an estimate would show the wrong ayah).  Drawn by the painter thread."""
         try:
-            if not cur or not img_text() or not BG.verse_exact():
+            if not cur or not img_text() or not BG.verse_exact() or not guard.feat(BG.cfg, "live_verse"):
                 self.qh_np_shown = None
                 painter().drop(("np", id(self)))
                 return self["qh_np_ayah"].hide()
@@ -9473,6 +9726,8 @@ class QuranHub(Screen):
         try:
             if not img_text():
                 return
+            if not guard.feat(BG.cfg, "live_verse"):
+                cur = None                       # safe mode / switched off: the card stays still
             n, a = cur if cur else ((BG.cfg.get("reader_pos") or {}).get("n") or 1, 0)
             hi = a if (cur and BG.verse_exact()) else 0
             rng = self.qh_card_rng
@@ -10418,8 +10673,9 @@ class QuranHub(Screen):
                (u"🌾 حصاد الشهر", lambda: self.show_harvest("month")),
                (u"🌾 حصاد السنة", lambda: self.show_harvest("year")),
                (u"⭐ النجوم", self.show_stars),
-               (u"🧠 مسابقة القرآن (أسئلة واختيارات)", lambda: self.session.open(QHContest)),
+               (u"🧠 مسابقة القرآن", lambda: self.session.open(QHContest)),
                (u"🧠 المسابقة • الختمة الجماعية • التزامن ...", self.menu31),
+               (u"🛡 الثبات والثقة ...", self.menu32),
                (u"🩺 صحة الجهاز والبلاجين", lambda: open_health(self.session)),
                (u"📡 مكتبتي لأجهزة البيت (DLNA) ...", self.menu_dlna),
                (u"🎓 التعلّم والترجمة الصوتية ...", self.menu_learn),
@@ -10433,6 +10689,50 @@ class QuranHub(Screen):
                (u"أدوات وتشخيص ...", self.menu_misc),
                (u"شاشة البطاقات", self.open_home_screen)]
         self._menu(u"القائمة الرئيسية", it)
+
+    def menu32(self):
+        cfg = BG.cfg
+        from Screens.MessageBox import MessageBox
+
+        def info(text):
+            self.session.open(MessageBox, text, MessageBox.TYPE_INFO)
+
+        def seal():
+            def done(res):
+                n, bad, missing, state = res
+                info(u"🚨 ملفات تغيّرت: %s\nأعد تثبيت البلاجين." % u"، ".join(bad) if bad else
+                     (u"ملف الختم غير موجود - أعد تثبيت البلاجين" if state == "noseal" else
+                      u"✅ بيانات المصحف مطابقة للأصل (%d ملف)" % n))
+            BG.set_status(u"جاري فحص ختم بيانات المصحف ...")
+            BG.seal_check(done)
+
+        def safe():
+            if cfg.get("safe_mode"):
+                guard.safe_off(cfg)
+            else:
+                cfg["safe_mode"] = True
+            BG.save()
+            BG.set_status(u"الوضع الآمن: %s" % (u"يعمل" if cfg.get("safe_mode") else u"متوقف"), notify=True)
+
+        def switches():
+            def flip(k, lab):
+                cfg[k] = not guard.feat_rows(cfg)[[r[0] for r in guard.feat_rows(cfg)].index(k)][2]
+                BG.save()
+                BG.set_status(u"%s: %s" % (lab, u"يعمل" if cfg[k] else u"متوقف"))
+            it = []
+            for k, lab, on, forced in guard.feat_rows(cfg):
+                state = u"مطفأ بالوضع الآمن" if forced else (u"يعمل" if on else u"متوقف")
+                it.append((u"%s: %s" % (lab, state), (lambda k=k, lab=lab: flip(k, lab))))
+            self._menu(u"مفاتيح المزايا", it)
+
+        it = [(u"🧪 فحص ذاتي شامل على هذا الجهاز", lambda: self.session.open(QHDiag)),
+              (u"📜 ختم بيانات المصحف - افحص الآن", seal),
+              (u"🧊 توقفات الشاشة (كاشف التهنيج)", lambda: info(BG.stall.text(10) if BG.stall else u"يبدأ بعد دقيقة من تشغيل الجهاز")),
+              (u"📊 تقرير الأسبوع", lambda: info(guard.weekly_text(cfg, PLUGIN_VERSION))),
+              (u"🎛 مفاتيح المزايا ...", switches),
+              (u"🛟 الوضع الآمن: %s" % (u"يعمل" if cfg.get("safe_mode") else u"متوقف"), safe),
+              (u"🩺 صحة الجهاز والبلاجين", lambda: open_health(self.session))]
+        self._menu(u"الثبات والثقة", it)
 
     def menu31(self):
         cfg = BG.cfg
@@ -11678,6 +11978,8 @@ class QuranHub(Screen):
                 it0 = [(u"فحص GitHub الآن عن تحديث", lambda: BG.gh_check(manual=True))]
             it0.append((u"فحص التحديثات تلقائياً كل يوم: %s" % self._on(BG.cfg.get("gh_update", True)),
                         lambda: BG.toggle_flag("gh_update", True, u"فحص التحديثات من GitHub")))
+            it0.append((u"القناة التجريبية (الإصدار يصلك قبل الجميع بأسبوع): %s" % self._on(BG.cfg.get("beta_channel", False)),
+                        lambda: BG.toggle_flag("beta_channel", False, u"القناة التجريبية")))
         else:
             it0 = [(u"(نسختك الخاصة تُحدَّث بملف ipk منفصل، وليس من GitHub)", lambda: None)]
         found = find_update_ipks()
@@ -11807,6 +12109,8 @@ class QuranHub(Screen):
                    QHMushaf, studio.page_of(n, 1) if n else BG.cfg.get("mushaf_page", 1))),
                (u"🎯 مزامنة الآيات يدوياً (OK عند بداية كل آية)", self.tap_start),
               (u"⏱ تقديم / تأخير تظليل الآية (%+.1f ث)" % syncpro.offset_for(BG.cfg, BG.sync_reciter()), self.offset_menu),
+              (u"✅ التزامن التلقائي مضبوط (احفظه)", self.sync_confirm),
+              (u"❌ التزامن التلقائي غير مضبوط (احذفه ولا تُعده)", self.sync_wrong),
               (u"🗑 حذف مزامنة هذه التلاوة", self.sync_forget),
               (u"وضع التلاوة السينمائي", lambda: self.session.open(QHCinema)),
                (u"بحث في نص القرآن ...", lambda: studio_search(self.session)),
@@ -12864,6 +13168,40 @@ class QHPlayer(Screen):
             BG.set_status(u"⏱ تظليل الآية لـ %s: %+.1f ثانية" % (rec or u"هذا القارئ", v), notify=True)
         self._choice(u"تقديم / تأخير التظليل - الآن %+.1f ث" % cur, it, done)
 
+    def sync_confirm(self):
+        url, _src = BG.sync_src()
+        if syncpro.confirm(url):
+            BG.set_status(u"✅ حُفظ التزامن كمؤكَّد - شكراً (يمكن مشاركته بالأمر /timings في البوت)", notify=True)
+        else:
+            BG.set_status(u"لا توجد مزامنة لهذه التلاوة")
+
+    def sync_wrong(self):
+        url, _src = BG.sync_src()
+        v = syncpro.get(url)
+        if not v or not v.get("t"):
+            return BG.set_status(u"لا توجد مزامنة لهذه التلاوة")
+        cur = BG.verse_now()
+        syncpro.mark_bad(url, cur[0] if cur else v.get("n", 0))
+        self.qp_verse = None
+        BG.set_status(u"حُذف التزامن التلقائي ولن يُعاد. للضبط الدقيق: MENU ← 🎯 مزامنة الآيات يدوياً", notify=True)
+
+    def sync_hint(self):
+        """Once per recording: say that the highlight comes from the automatic sync and ask."""
+        try:
+            if BG.sync_own != "silence":
+                return
+            url, _src = BG.sync_src()
+            v = syncpro.get(url)
+            k = syncpro.key_of(url)
+            if not v or v.get("ok") or k in self.qp_hinted:
+                return
+            self.qp_hinted.add(k)
+            BG.set_status(u"🎯 تزامن تلقائي لهذه التلاوة - هل التظليل مضبوط؟ MENU ← ✅ مضبوط / ❌ غير مضبوط")
+        except Exception as e:
+            qlog("sync hint: %r" % (e,))
+
+    qp_hinted = set()
+
     def sync_forget(self):
         url, _src = BG.sync_src()
         if not syncpro.get(url):
@@ -12915,6 +13253,8 @@ class QHPlayer(Screen):
         self["qp_t2"].setText(BG._mmss(int(pp[0])) if pp else (txt or u""))
         self["qp_time"].setText(txt or u"")
         q = int(pct / 4) * 4
+        if not guard.feat(BG.cfg, "player_wave"):
+            q = 0                                # one still picture
         if q != self.qp_wave_pct or force:
             self.qp_wave_pct = q
             args = (p(396), p(56), 44, q / 100.0, _hex(th["gold"]), th.get("track", "#2a3442"))
@@ -12950,6 +13290,8 @@ class QHPlayer(Screen):
             if state == self.qp_verse:
                 return
             self.qp_verse = state
+            if exact:
+                self.sync_hint()
             th = self.qp_th
             if not cur:
                 painter().drop(("qp", id(self)))
@@ -13147,6 +13489,10 @@ class QHDiag(Screen):
             enigma_rows = BG.diag_enigma_checks()
         except Exception as e:
             enigma_rows = [(None, u"فحوصات الجهاز", u"%s" % e, u"")]
+        try:
+            enigma_rows = enigma_rows + BG.diag_plugin_checks()
+        except Exception as e:
+            enigma_rows.append((None, u"فحوصات البلاجين", u"%s" % e, u""))
         self.qh_enigma = enigma_rows
 
         def job():

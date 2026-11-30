@@ -66,7 +66,8 @@ def get(url):
 
 def put(url, n, dur, timing, src, q=1.0):
     v = {"n": int(n), "dur": float(dur), "t": [[int(a), int(s), int(e)] for a, s, e in timing],
-         "src": src, "q": round(float(q), 3), "ts": int(time.time())}
+         "src": src, "q": round(float(q), 3), "ts": int(time.time()),
+         "u": (url or u"").split("?")[0][-200:]}
     k = key_of(url)
     old = get(url)
     if old and old.get("src") == "tap" and src != "tap":
@@ -84,6 +85,121 @@ def put(url, n, dur, timing, src, q=1.0):
     return v
 
 
+def confirm(url):
+    """The listener says the highlight is right: keep it for good (and it may be shared)."""
+    v = get(url)
+    if not v or not v.get("t"):
+        return False
+    v["ok"] = True
+    _write(key_of(url), v)
+    return True
+
+
+def mark_bad(url, n=0):
+    """The listener says the automatic sync is wrong: drop it and never make it again by itself."""
+    k = key_of(url)
+    v = {"n": int(n), "dur": 0, "t": [], "src": "bad", "q": 0, "ts": int(time.time())}
+    _MEM[k] = v
+    _write(k, v)
+
+
+def _write(k, v):
+    d = _dir()
+    if d:
+        try:
+            tmp = os.path.join(d, k + ".tmp")
+            with open(tmp, "w") as f:
+                json.dump(v, f)
+            os.rename(tmp, os.path.join(d, k + ".json"))
+        except Exception:
+            pass
+
+
+def valid(v, n_ayat=None):
+    """A sane timing record (used for anything that comes from outside)."""
+    try:
+        t = v["t"]
+        if not t or int(v["n"]) < 1 or int(v["n"]) > 114 or float(v["dur"]) <= 0:
+            return False
+        if n_ayat and len(t) != n_ayat:
+            return False
+        last = -1
+        for i, (a, s_, e_) in enumerate(t):
+            if int(a) != i + 1 or s_ < last or e_ <= s_:
+                return False
+            last = s_
+        return t[-1][2] <= float(v["dur"]) * 1000 * 1.02 + 2000
+    except Exception:
+        return False
+
+
+def export_all(trusted_only=True):
+    """{key: record} of the timings made on this receiver (tapped, or automatic and confirmed)."""
+    out = {}
+    d = _dir()
+    if not d:
+        return out
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".json") or f.startswith("_"):
+            continue
+        try:
+            with open(os.path.join(d, f)) as fh:
+                v = json.load(fh)
+        except Exception:
+            continue
+        if not v.get("t") or v.get("src") in ("bad", "lib"):
+            continue
+        if trusted_only and not (v.get("src") == "tap" or v.get("ok")):
+            continue
+        out[f[:-5]] = v
+    return out
+
+
+# ------------------------------------------------------------------ the shared library (GitHub)
+LIB_BASE = "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/timings/"
+_LIB = {"keys": None, "at": 0}
+
+
+def lib_keys(fetch, max_age=86400):
+    """The keys the shared library has (fetched once a day; kept on the disk for offline days)."""
+    now = time.time()
+    if _LIB["keys"] is not None and now - _LIB["at"] < max_age:
+        return _LIB["keys"]
+    d = _dir()
+    cache = os.path.join(d, "_index.json") if d else None
+    try:
+        if cache and now - os.path.getmtime(cache) < max_age:
+            with open(cache) as f:
+                _LIB["keys"], _LIB["at"] = set(json.load(f).get("keys") or []), now
+                return _LIB["keys"]
+    except Exception:
+        pass
+    try:
+        idx = json.loads(fetch(LIB_BASE + "index.json"))
+        _LIB["keys"], _LIB["at"] = set(idx.get("keys") or []), now
+        if cache:
+            with open(cache, "w") as f:
+                json.dump({"keys": sorted(_LIB["keys"])}, f)
+    except Exception:
+        if _LIB["keys"] is None:
+            _LIB["keys"], _LIB["at"] = set(), now - max_age + 3600      # try again in an hour
+    return _LIB["keys"]
+
+
+def lib_get(url, n, length, fetch, n_ayat=None):
+    """The timing of this file from the shared library, checked, stored as "lib" -> record or None."""
+    k = key_of(url)
+    if k not in lib_keys(fetch):
+        return None
+    try:
+        v = json.loads(fetch(LIB_BASE + "%s/%s.json" % (k[:2], k)))
+    except Exception:
+        return None
+    if not valid(v, n_ayat) or not usable(v, n, length):
+        return None
+    return put(url, n, v["dur"], v["t"], "lib", v.get("q", 1.0))
+
+
 def forget(url):
     k = key_of(url)
     _MEM[k] = None
@@ -98,7 +214,7 @@ def forget(url):
 def count():
     d = _dir()
     try:
-        return len([f for f in os.listdir(d) if f.endswith(".json")]) if d else 0
+        return len([f for f in os.listdir(d) if f.endswith(".json") and not f.startswith("_")]) if d else 0
     except Exception:
         return 0
 
@@ -372,10 +488,13 @@ class AutoSync(object):
     def __init__(self):
         self.thread = None
         self.last = None
+        self.made = 0                    # timings made / found since the last look (for the stats)
 
-    def want(self, url, src, n, length):
-        """(GUI thread) a surah is playing without exact timing: listen to it in the background."""
-        if not ffmpeg_path() or not n or not url:
+    def want(self, url, src, n, length, use_ffmpeg=True, fetch=None):
+        """(GUI thread) a surah is playing without exact timing: look in the shared library (fetch),
+        else listen to it in the background (ffmpeg)."""
+        use_ffmpeg = bool(use_ffmpeg and ffmpeg_path())
+        if not n or not url or not (use_ffmpeg or fetch):
             return False
         k = key_of(url)
         if k in _JOBS["done"] or _JOBS["failed"].get(k, 0) >= 2 or get(url):
@@ -387,6 +506,16 @@ class AutoSync(object):
         def run():
             try:
                 w, lead = surah_weights(n)
+                if fetch is not None:
+                    v = lib_get(url, n, length, fetch, len(w))
+                    if v:
+                        self.last = (n, v.get("q", 1.0), "lib")
+                        _JOBS["done"].add(k)
+                        self.made += 1
+                        return
+                if not use_ffmpeg:
+                    _JOBS["failed"][k] = 2
+                    return
                 timing, q = None, 0.0
                 # quiet studio recordings first; then for recordings with reverb / noise a higher floor
                 for noise, ms in (("-33dB", 0.3), ("-28dB", 0.25), ("-24dB", 0.2)):
@@ -404,6 +533,7 @@ class AutoSync(object):
                 if timing and q >= 0.55:
                     put(url, n, dur, timing, "silence", q)
                     _JOBS["done"].add(k)
+                    self.made += 1
                 else:
                     _JOBS["failed"][k] = _JOBS["failed"].get(k, 0) + 2
             except Exception as e:

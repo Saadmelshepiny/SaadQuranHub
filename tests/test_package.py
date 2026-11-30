@@ -1,0 +1,44 @@
+# -*- coding: utf-8 -*-
+"""What must never reach GitHub or break a release: no bot token / private bot name anywhere,
+the seal matches the files, every module compiles, the versions agree."""
+import ast, hashlib, json, os, re, subprocess, sys
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+PD = os.path.join(ROOT, "src", "usr", "lib", "enigma2", "python", "Plugins", "Extensions", "SaadQuranHub")
+ok = fail = 0
+def check(c, m):
+    global ok, fail
+    if c: ok += 1
+    else: fail += 1; print("FAIL:", m)
+TOKEN = re.compile(rb"\d{8,10}:AA[A-Za-z0-9_-]{30,}")
+hits = []
+for dp, dn, fn in os.walk(ROOT):
+    if ".git" in dp.split(os.sep): continue
+    for f in fn:
+        p = os.path.join(dp, f)
+        if f == "bot.conf": hits.append(p); continue
+        try: b = open(p, "rb").read()
+        except Exception: continue
+        if TOKEN.search(b): hits.append(p)
+check(not hits, "no bot token / bot.conf in the repository: %r" % hits[:3])
+for f in sorted(os.listdir(PD)):
+    if f.endswith(".py"):
+        try: ast.parse(open(os.path.join(PD, f), encoding="utf-8").read())
+        except SyntaxError as e: check(False, "%s: %s" % (f, e))
+        else: check(True, f)
+seal = json.load(open(os.path.join(PD, "seal.json")))["files"]
+bad = [r for r, h in seal.items() if not os.path.exists(os.path.join(PD, r)) or hashlib.sha256(open(os.path.join(PD, r), "rb").read()).hexdigest() != h]
+check(len(seal) > 300 and not bad, "seal.json matches the Quran data (%d files) %r" % (len(seal), bad[:3]))
+check("qdata/quran.json.gz" in seal, "the Quran text is sealed")
+ver = re.search(r'^PLUGIN_VERSION = "([^"]+)"', open(os.path.join(PD, "plugin.py"), encoding="utf-8").read(), re.M).group(1)
+ctl = re.search(r"^Version: (.+)$", open(os.path.join(ROOT, "src", "CONTROL", "control")).read(), re.M).group(1)
+check(ver == ctl, "plugin.py %s = control %s" % (ver, ctl))
+for name in ("version.json", "beta.json"):
+    p = os.path.join(ROOT, name)
+    if not os.path.exists(p): continue
+    j = json.load(open(p))
+    f = os.path.join(ROOT, j["ipk"].split("/main/", 1)[1])
+    check(os.path.exists(f) and hashlib.sha256(open(f, "rb").read()).hexdigest() == j["sha256"], "%s points to an ipk with the right SHA-256" % name)
+idx = json.load(open(os.path.join(ROOT, "timings", "index.json")))["keys"]
+check(all(os.path.exists(os.path.join(ROOT, "timings", k[:2], k + ".json")) for k in idx), "every timing of the index exists")
+print("package tests: %d OK, %d FAIL" % (ok, fail))
+sys.exit(1 if fail else 0)

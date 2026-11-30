@@ -11,6 +11,11 @@ cd "$(dirname "$0")/.."
 V=$(sed -n 's/^Version: //p' src/CONTROL/control)
 PD=usr/lib/enigma2/python/Plugins/Extensions/SaadQuranHub
 mkdir -p ipk feed pack
+python3 tools/make_seal.py                       # SHA-256 of the Quran data goes into the package
+OUT_DIR="$PWD/ipk"
+if [ "$CHANNEL" = "beta" ]; then                  # CHANNEL=beta sh tools/build_ipk.sh -> ipk/beta/ only (see beta.json)
+  OUT_DIR="$PWD/ipk/beta"; rm -rf "$OUT_DIR"; mkdir -p "$OUT_DIR"
+fi
 
 build() {   # $1 = output file, $2 = lite (1/0)
   T=$(mktemp -d)
@@ -32,8 +37,9 @@ build() {   # $1 = output file, $2 = lite (1/0)
 }
 NAME="enigma2-plugin-extensions-saadquranhub_${V}_all.ipk"
 LITE="enigma2-plugin-extensions-saadquranhub-lite_${V}_all.ipk"
-build "$PWD/ipk/$NAME" 0
-build "$PWD/ipk/$LITE" 1
+build "$OUT_DIR/$NAME" 0
+build "$OUT_DIR/$LITE" 1
+if [ "$CHANNEL" = "beta" ]; then ls -la "$OUT_DIR"; exit 0; fi
 
 # packs (fixed dates so an unchanged pack keeps its checksum)
 T=$(mktemp -d)

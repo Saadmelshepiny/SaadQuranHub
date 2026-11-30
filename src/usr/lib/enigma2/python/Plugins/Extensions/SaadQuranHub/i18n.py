@@ -1170,3 +1170,57 @@ def _t(text):
     if m and m.group(1) in EN:
         return lead + EN[m.group(1)] + u" " + m.group(2) + tail
     return text
+
+# ------------------------------------------------------------------ 3.1 / 3.2 labels
+_NEW32 = (
+    ('مسابقة القرآن', 'Quran quiz', 'Quiz du Coran', "Kur'an yarışması", 'قرآن کوئز'),
+    ('المسابقة • الختمة الجماعية • التزامن', 'Quiz • group khatma • sync', 'Quiz • khatma de groupe • synchro', 'Yarışma • grup hatmi • eşzamanlama', 'کوئز • اجتماعی ختم • ہم آہنگی'),
+    ('المسابقة • الختمة • التزامن', 'Quiz • khatma • sync', 'Quiz • khatma • synchro', 'Yarışma • hatim • eşzamanlama', 'کوئز • ختم • ہم آہنگی'),
+    ('صحة الجهاز والبلاجين', 'Receiver and plugin health', 'Santé du récepteur et du plugin', 'Cihaz ve eklenti sağlığı', 'ریسیور اور پلگ اِن کی صحت'),
+    ('الثبات والثقة', 'Stability and trust', 'Stabilité et confiance', 'Kararlılık ve güven', 'استحکام اور اعتماد'),
+    ('ابدأ المسابقة على التلفزيون', 'Start the quiz on the TV', 'Lancer le quiz sur la TV', "Yarışmayı TV'de başlat", 'ٹی وی پر کوئز شروع کریں'),
+    ('مستوى الأسئلة', 'Question level', 'Niveau des questions', 'Soru seviyesi', 'سوالات کی سطح'),
+    ('المستوى', 'Level', 'Niveau', 'Seviye', 'سطح'),
+    ('سهل', 'Easy', 'Facile', 'Kolay', 'آسان'),
+    ('متوسط', 'Medium', 'Moyen', 'Orta', 'درمیانہ'),
+    ('صعب', 'Hard', 'Difficile', 'Zor', 'مشکل'),
+    ('نعم', 'Yes', 'Oui', 'Evet', 'ہاں'),
+    ('لا', 'No', 'Non', 'Hayır', 'نہیں'),
+    ('السؤال اليومي على تليجرام', 'Daily question on Telegram', 'Question du jour sur Telegram', "Telegram'da günlük soru", 'ٹیلیگرام پر روزانہ سوال'),
+    ('إرسال السؤال اليومي لي أيضاً (ليس للمجموعات فقط)', 'Send me the daily question too (not only the groups)', "M'envoyer aussi la question du jour (pas seulement aux groupes)", 'Günlük soruyu bana da gönder (yalnız gruplara değil)', 'روزانہ سوال مجھے بھی بھیجیں (صرف گروپس کو نہیں)'),
+    ('الترتيب', 'Ranking', 'Classement', 'Sıralama', 'درجہ بندی'),
+    ('تصفير ترتيب هذا الأسبوع', "Reset this week's ranking", 'Remettre à zéro le classement de la semaine', 'Bu haftanın sıralamasını sıfırla', 'اس ہفتے کی درجہ بندی صفر کریں'),
+    ('مجموعات تليجرام المربوطة', 'Linked Telegram groups', 'Groupes Telegram liés', 'Bağlı Telegram grupları', 'منسلک ٹیلیگرام گروپس'),
+    ('التزامن التلقائي للآيات (ffmpeg)', 'Automatic ayah sync (ffmpeg)', 'Synchro automatique des versets (ffmpeg)', 'Otomatik ayet eşzamanlama (ffmpeg)', 'آیات کی خودکار ہم آہنگی (ffmpeg)'),
+    ('فحص ذاتي شامل على هذا الجهاز', 'Full self-test on this receiver', 'Auto-test complet sur ce récepteur', 'Bu cihazda tam öz sınama', 'اس ریسیور پر مکمل خود جانچ'),
+    ('ختم بيانات المصحف - افحص الآن', 'Seal of the Quran data - check now', 'Sceau des données du Coran - vérifier', "Kur'an verisi mührü - şimdi denetle", 'قرآنی ڈیٹا کی مہر - ابھی جانچیں'),
+    ('توقفات الشاشة', 'Screen stalls', "Blocages de l'écran", 'Ekran takılmaları', 'اسکرین کے رکنے'),
+    ('تقرير الأسبوع', 'Weekly report', 'Rapport de la semaine', 'Haftalık rapor', 'ہفتہ وار رپورٹ'),
+    ('مفاتيح المزايا', 'Feature switches', 'Interrupteurs des fonctions', 'Özellik anahtarları', 'خصوصیات کے سوئچ'),
+    ('الوضع الآمن', 'Safe mode', 'Mode sans échec', 'Güvenli mod', 'محفوظ موڈ'),
+    ('مطفأ بالوضع الآمن', 'Off (safe mode)', 'Arrêté (mode sans échec)', 'Kapalı (güvenli mod)', 'بند (محفوظ موڈ)'),
+    ('عرض الآية الجارية على الشاشة الرئيسية', 'Current ayah on the main screen', "Verset en cours sur l'écran principal", 'Ana ekranda okunan ayet', 'مرکزی اسکرین پر جاری آیت'),
+    ('موجة الصوت في المشغّل الكبير', 'Waveform in the big player', "Forme d'onde dans le grand lecteur", 'Büyük oynatıcıda ses dalgası', 'بڑے پلیئر میں آواز کی لہر'),
+    ('تنزيل توقيتات الآيات من المكتبة المشتركة', 'Ayah timings from the shared library', 'Minutages des versets depuis la bibliothèque partagée', 'Ortak kütüphaneden ayet zamanlamaları', 'مشترکہ لائبریری سے آیات کے اوقات'),
+    ('تجهيز صفحات المصحف أثناء الاستعداد', 'Prepare mushaf pages in standby', 'Préparer les pages du mushaf en veille', 'Bekleme modunda mushaf sayfalarını hazırla', 'اسٹینڈ بائی میں مصحف کے صفحات تیار کریں'),
+    ('حارس الذاكرة', 'Memory guard', 'Gardien de la mémoire', 'Bellek bekçisi', 'میموری گارڈ'),
+    ('كاشف التهنيج', 'Stall watch', 'Détecteur de blocages', 'Takılma algılayıcı', 'رکاوٹ پکڑنے والا'),
+    ('الصندوق الأسود (تقارير الانهيار)', 'Black box (crash reports)', 'Boîte noire (rapports de plantage)', 'Kara kutu (çökme raporları)', 'بلیک باکس (کریش رپورٹس)'),
+    ('التقرير الأسبوعي على تليجرام', 'Weekly report on Telegram', 'Rapport hebdomadaire sur Telegram', "Telegram'da haftalık rapor", 'ٹیلیگرام پر ہفتہ وار رپورٹ'),
+    ('مزامنة الآيات يدوياً', 'Sync the ayat by hand', 'Synchroniser les versets à la main', 'Ayetleri elle eşzamanla', 'آیات کو ہاتھ سے ہم آہنگ کریں'),
+    ('تقديم / تأخير تظليل الآية', 'Shift the ayah highlight', 'Décaler la surbrillance du verset', 'Ayet vurgusunu kaydır', 'آیت کی نشاندہی آگے / پیچھے'),
+    ('التزامن التلقائي مضبوط', 'The automatic sync is right', 'La synchro automatique est juste', 'Otomatik eşzamanlama doğru', 'خودکار ہم آہنگی درست ہے'),
+    ('التزامن التلقائي غير مضبوط', 'The automatic sync is wrong', 'La synchro automatique est fausse', 'Otomatik eşzamanlama yanlış', 'خودکار ہم آہنگی غلط ہے'),
+    ('حذف مزامنة هذه التلاوة', "Delete this recitation's sync", 'Supprimer la synchro de cette récitation', 'Bu tilavetin eşzamanlamasını sil', 'اس تلاوت کی ہم آہنگی حذف کریں'),
+    ('أزرار الألوان أسفل الشاشة', 'Colour buttons at the bottom', 'Boutons de couleur en bas', 'Alttaki renkli tuşlar', 'نیچے کے رنگین بٹن'),
+    ('القناة التجريبية (الإصدار يصلك قبل الجميع بأسبوع)', 'Beta channel (releases a week early)', 'Canal bêta (versions une semaine plus tôt)', 'Beta kanalı (sürümler bir hafta erken)', 'بیٹا چینل (ریلیز ایک ہفتہ پہلے)'),
+    ('اللاعب', 'Player', 'Joueur', 'Oyuncu', 'کھلاڑی'),
+    ('سؤال آخر', 'Another question', 'Autre question', 'Başka soru', 'دوسرا سوال'),
+    ('وقت السؤال اليومي على تليجرام', 'Time of the daily question on Telegram', 'Heure de la question du jour sur Telegram', "Telegram'daki günlük sorunun saati", 'ٹیلیگرام پر روزانہ سوال کا وقت'),
+    ('إلغاء ربط مجموعة', 'Unlink a group', 'Délier un groupe', 'Grubun bağlantısını kaldır', 'گروپ کا ربط ختم کریں'),
+)
+for _a, _e, _f, _t_, _u in _NEW32:
+    EN.setdefault(_a, _e)
+    XL["fr"].setdefault(_e, _f)
+    XL["tr"].setdefault(_e, _t_)
+    XL["ur"].setdefault(_e, _u)

@@ -1,0 +1,8 @@
+{
+  "version": "2.2",
+  "ipk": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub_2.2_all.ipk",
+  "sha256": "84892d2edb76f41a04c43e8737ac77eab371e528970908adf81ed1fd89c51662",
+  "ipk_lite": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub-lite_2.2_all.ipk",
+  "sha256_lite": "da8faf5a5fb4510678f3be37b683073f4279534ff10de8626e751256448b0b60",
+  "notes": "الثبات والثقة: كاشف التهنيج • فحص ذاتي شامل • ختم بيانات المصحف • الوضع الآمن • تقرير أسبوعي • تأكيد التزامن"
+}
