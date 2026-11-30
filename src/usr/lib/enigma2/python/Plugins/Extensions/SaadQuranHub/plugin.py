@@ -89,7 +89,7 @@ from . import packs
 from . import house
 from . import ui
 
-PLUGIN_VERSION = "2.2"
+PLUGIN_VERSION = "2.2.1"
 GITHUB_REPO = "Saadmelshepiny/SaadQuranHub"
 GITHUB_INFO = "https://raw.githubusercontent.com/%s/main/version.json" % GITHUB_REPO
 
@@ -1977,7 +1977,7 @@ class Hub16Bg(object):
         elif cmd == u"/report":
             b.send(chat, guard.weekly_text(self.cfg, PLUGIN_VERSION))
         elif cmd == u"/stalls":
-            b.send(chat, self.stall.text(12) if self.stall else u"كاشف التهنيج لم يبدأ بعد")
+            b.send(chat, self.stallw.text(12) if self.stallw else u"كاشف التهنيج لم يبدأ بعد")
         elif cmd == u"/safe":
             if arg.strip().lower() in (u"off", u"0", u"إلغاء"):
                 guard.safe_off(self.cfg)
@@ -2570,8 +2570,9 @@ class Hub17Bg(object):
 
 
 
-BUILD = 35             # one number for both editions (the "what's new" screen and the changelog)
+BUILD = 36             # one number for both editions (the "what's new" screen and the changelog)
 CHANGELOG = [
+    (36, [u"إصلاح: كاشف التهنيج لم يكن يعمل وكان يسجّل خطأ tick32 كل دقيقة (تعارض اسم مع عدّاد انقطاع الإذاعة)"]),
     (35, [u"🧊 كاشف التهنيج: يسجّل أي توقف للشاشة والسطر المسؤول عنه (MENU ← الثبات والثقة، أو /stalls في البوت)",
           u"🧪 فحص ذاتي شامل على جهازك: نص المصحف (6236 آية)، الختم، سرعة الرسم، كل الشاشات، الأزرار، ffmpeg، البوت - والتقرير يصل على تليجرام بالأمر /selftest",
           u"📜 ختم بيانات المصحف: بصمة لكل ملف تُفحص بعد كل تشغيل، وأي تغيير في النص يُنبَّه عليه فوراً",
@@ -3924,7 +3925,7 @@ class Hub31Bg(object):
 class Hub32Bg(object):
     """3.2: stability and trust - the stall watch, the seal of the Quran data, the self-test on the
     real receiver, the weekly report, the beta channel."""
-    stall = None
+    stallw = None
     _t32 = None
 
     def tick32(self, now):
@@ -3933,17 +3934,17 @@ class Hub32Bg(object):
         t = self._t32
         # the stall watch (a heartbeat of the GUI thread, 4 times a second)
         if guard.feat(self.cfg, "stall_watch"):
-            if self.stall is None:
-                self.stall = guard.StallWatch(qlog)
-                self.stall_timer, self._cstall = make_timer(self.stall.beat)
+            if self.stallw is None:
+                self.stallw = guard.StallWatch(qlog)
+                self.stall_timer, self._cstall = make_timer(self.stallw.beat)
                 self.stall_timer.start(250, False)
-                self.stall.start()
-            self.stall.on = True
-        elif self.stall is not None:
-            self.stall.on = False
+                self.stallw.start()
+            self.stallw.on = True
+        elif self.stallw is not None:
+            self.stallw.on = False
         dirty = False
-        if self.stall is not None:
-            for _w, dur, ours, _where, _c in self.stall.take_new():
+        if self.stallw is not None:
+            for _w, dur, ours, _where, _c in self.stallw.take_new():
                 if ours:
                     guard.bump(self.cfg, "stalls", 1, peak=dur)
                     dirty = True
@@ -4039,10 +4040,10 @@ class Hub32Bg(object):
                          u"يعمل (%d رسالة، %d مالك، %d مجموعة)" % (getattr(self.bot, "sent", 0), len(self.tg_owners()), len(self.tg_groups()))
                          if not err else u"آخر خطأ: %s" % err, u""))
         # stalls, crashes, safe mode
-        if self.stall is None:
+        if self.stallw is None:
             rows.append((None, u"كاشف التهنيج", u"لم يبدأ بعد (يبدأ بعد دقيقة من التشغيل)", u""))
         else:
-            ours = [e for e in self.stall.events if e[2]]
+            ours = [e for e in self.stallw.events if e[2]]
             rows.append((True if not ours else None, u"توقفات الشاشة بسبب البلاجين",
                          u"لا يوجد منذ تشغيل الجهاز" if not ours else u"%d (أطولها %.1f ث) آخرها عند %s" % (
                              len(ours), max(e[1] for e in ours), ours[-1][3]),
@@ -10727,7 +10728,7 @@ class QuranHub(Screen):
 
         it = [(u"🧪 فحص ذاتي شامل على هذا الجهاز", lambda: self.session.open(QHDiag)),
               (u"📜 ختم بيانات المصحف - افحص الآن", seal),
-              (u"🧊 توقفات الشاشة (كاشف التهنيج)", lambda: info(BG.stall.text(10) if BG.stall else u"يبدأ بعد دقيقة من تشغيل الجهاز")),
+              (u"🧊 توقفات الشاشة (كاشف التهنيج)", lambda: info(BG.stallw.text(10) if BG.stallw else u"يبدأ بعد دقيقة من تشغيل الجهاز")),
               (u"📊 تقرير الأسبوع", lambda: info(guard.weekly_text(cfg, PLUGIN_VERSION))),
               (u"🎛 مفاتيح المزايا ...", switches),
               (u"🛟 الوضع الآمن: %s" % (u"يعمل" if cfg.get("safe_mode") else u"متوقف"), safe),

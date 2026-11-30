@@ -40,5 +40,27 @@ for name in ("version.json", "beta.json"):
     check(os.path.exists(f) and hashlib.sha256(open(f, "rb").read()).hexdigest() == j["sha256"], "%s points to an ipk with the right SHA-256" % name)
 idx = json.load(open(os.path.join(ROOT, "timings", "index.json")))["keys"]
 check(all(os.path.exists(os.path.join(ROOT, "timings", k[:2], k + ".json")) for k in idx), "every timing of the index exists")
+
+# no new background mixin may reuse a name another part of the background already uses
+# (3.2: "stall" was both the stall watch and the radio stall counter -> AttributeError every minute)
+import collections
+tree = ast.parse(open(os.path.join(PD, "plugin.py"), encoding="utf-8").read())
+defs = collections.defaultdict(set)
+for c in [n for n in tree.body if isinstance(n, ast.ClassDef)]:
+    for n in ast.walk(c):
+        if isinstance(n, ast.FunctionDef) and n in c.body:
+            defs[n.name].add(c.name)
+        if isinstance(n, ast.Assign):
+            for tg in n.targets:
+                for x in ast.walk(tg):
+                    if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id == "self":
+                        defs[x.attr].add(c.name)
+                    if isinstance(x, ast.Name) and n in c.body:
+                        defs[x.id].add(c.name)
+bases = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "Background"][0].bases
+mix = set(b.id for b in bases if isinstance(b, ast.Name)) | {"Background"}
+new = set(n for n in mix if n.startswith("Hub") and int(n[3:5]) >= 31)
+clash = sorted(name for name, cls in defs.items() if name not in ("cfg", "diag_rows") and len(cls & mix) > 1 and cls & new)
+check(not clash, "background names used twice: %r" % clash)
 print("package tests: %d OK, %d FAIL" % (ok, fail))
 sys.exit(1 if fail else 0)

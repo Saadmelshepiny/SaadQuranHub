@@ -130,19 +130,20 @@ check(u"تقرير الأسبوع" in bot.out[-1], "/report")
 
 # ---- tick32: counters, stall watch started on the GUI thread
 P._ERRCOUNT[0] = 0; P._PLAYCOUNT[0] = 0
-BG._t32 = None; BG.stall = None
+BG._t32 = None; BG.stallw = None
+BG.stall = 0          # the live-radio stall counter of the player has the old name: no clash
 BG.tick32(time.time())
-check(BG.stall is not None and BG.stall_timer.running, "the stall watch starts")
+check(BG.stallw is not None and BG.stall_timer.running, "the stall watch starts")
 P.note_error("Traceback boom"); P._PLAYCOUNT[0] += 2; syncpro.AUTO.made = 1
-BG.stall.new.append((time.time(), 1.5, True, "plugin.py:1 f", "x"))
-BG.stall.new.append((time.time(), 3.5, False, "enigma", "x"))
+BG.stallw.new.append((time.time(), 1.5, True, "plugin.py:1 f", "x"))
+BG.stallw.new.append((time.time(), 3.5, False, "enigma", "x"))
 before = dict(cfg["stats"]["now"])
 BG.tick32(time.time())
 st = cfg["stats"]["now"]
 check(st.get("errors") == 1 and st.get("plays") == before.get("plays", 0) + 2 and st.get("synced") == 1 and st.get("stalls") == 1,
       "the week's counters %r" % (st,))
 cfg["stall_watch"] = False; BG.tick32(time.time())
-check(BG.stall.on is False, "stall watch switch")
+check(BG.stallw.on is False, "stall watch switch")
 cfg.pop("stall_watch")
 
 # ---- the self-test
