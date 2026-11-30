@@ -223,4 +223,4 @@ cfg["beta_channel"] = True; texts["beta.json"] = json.dumps({"version": "8.0", "
 BG.gh_check(); pump(0.6)
 check(cfg["gh_latest"]["version"] == "9.0", "an older beta is ignored")
 print("3.2 tests: %d OK, %d FAIL" % (ok, fail))
-os._exit(0 if not fail else 1)
+sys.stdout.flush(); sys.stderr.flush(); os._exit(0 if not fail else 1)
