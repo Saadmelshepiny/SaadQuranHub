@@ -46,4 +46,24 @@ for trial in range(4):
     good = sum(1 for e in errs if e < 1.2) / float(N)
     check(timing and good >= 0.9, "N=%d good=%.2f q=%.2f sils=%d" % (N, good, q, len(sils)))
     print("N=%d dur=%.0fs pauses=%d correct=%.0f%% quality=%.2f (%.1fs)" % (N, dur, len(sils), good * 100, q, time.time() - t0))
+
+# the receiver's ffmpeg may lack the silencedetect filter: the pauses are then found in Python
+real_run = S._run
+def no_filter(cmd, timeout, want_stdout=False):
+    if any("silencedetect" in c for c in cmd):
+        return b"", u"[AVFilterGraph] No such filter: 'silencedetect'\nError initializing filters"
+    return real_run(cmd, timeout, want_stdout)
+S._run = no_filter
+for trial in range(2):
+    mp3 = os.path.join(TMP, "syn%d.mp3" % trial)
+    if not os.path.exists(mp3): continue
+    S._run = real_run; d1, s1 = S.detect(mp3); h1 = S.LAST["how"]
+    S._run = no_filter; d2, s2 = S.detect(mp3); h2 = S.LAST["how"]
+    near = sum(1 for a in s1 if any(abs(a[0] - b[0]) < 0.15 and abs(a[1] - b[1]) < 0.15 for b in s2))
+    check(h1 == "filter" and h2 == "pcm" and abs(d1 - d2) < 0.3 and near >= len(s1) - 1 and abs(len(s1) - len(s2)) <= 1,
+          "python pauses = ffmpeg pauses (%d/%d, %s/%s)" % (near, len(s1), h1, h2))
+S._run = lambda cmd, timeout, want_stdout=False: (b"", u"Unknown decoder")
+d3, s3 = S.detect(os.path.join(TMP, "syn0.mp3"))
+check(s3 == [] and S.LAST["how"] is None and "Unknown decoder" in S.LAST["err"], "no decoder: empty, the reason kept")
+S._run = real_run
 print("ffmpeg sync tests: %d OK, %d FAIL" % (ok, fail))

@@ -1,8 +1,8 @@
 {
-  "version": "2.2.1",
-  "ipk": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub_2.2.1_all.ipk",
-  "sha256": "1076bb260fe313a48518027f8a0fa627a2009cde02893a9376a59c8fbb0b7b2a",
-  "ipk_lite": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub-lite_2.2.1_all.ipk",
-  "sha256_lite": "c3227468394c3323861ecd170a1752fea91bcd6c3afa4f008dea4cbcb52ccde1",
+  "version": "2.2.2",
+  "ipk": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub_2.2.2_all.ipk",
+  "sha256": "e436f71479f99306dc8765f05eccac69a418e7e784617e17cf70138d54398066",
+  "ipk_lite": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub-lite_2.2.2_all.ipk",
+  "sha256_lite": "9a55dfdc66428c05bf772ddd6d08cc45ae4680356aed436d2e04d2eb8f64e4b3",
   "notes": "الثبات والثقة: كاشف التهنيج • فحص ذاتي شامل • ختم بيانات المصحف • الوضع الآمن • تقرير أسبوعي • تأكيد التزامن"
 }

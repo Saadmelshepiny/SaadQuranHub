@@ -158,6 +158,12 @@ if _sh.which("ffmpeg"):
     syncpro.FFMPEG_PATHS = (_sh.which("ffmpeg"),)
     rows = diag.check_deep(); by = dict((r[1], r) for r in rows)
     check(by[u"التزامن التلقائي (ffmpeg)"][0] is True, "self-test: ffmpeg hears the pause %r" % (by[u"التزامن التلقائي (ffmpeg)"],))
+    real_run = syncpro._run
+    syncpro._run = lambda cmd, t, want_stdout=False: ((b"", u"No such filter: 'silencedetect'") if any("silencedetect" in c for c in cmd) else real_run(cmd, t, want_stdout))
+    rows = diag.check_deep(); by = dict((r[1], r) for r in rows)
+    r_ = by[u"التزامن التلقائي (ffmpeg)"]
+    check(r_[0] is True and u"داخل البلاجين" in r_[2], "self-test: ffmpeg without silencedetect still hears the pause %r" % (r_,))
+    syncpro._run = real_run
 BG.diag_enigma_checks = lambda: [(True, u"enigma", u"ok", u"")]
 prow = BG.diag_plugin_checks()
 pby = dict((r[1], r) for r in prow)

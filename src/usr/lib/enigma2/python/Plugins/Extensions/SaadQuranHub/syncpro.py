@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 
@@ -347,30 +348,102 @@ def parse_silences(text):
     return dur, out
 
 
+LAST = {"how": None, "err": u""}          # how the last detect() heard the pauses (for the self-test)
+
+
+def _run(cmd, timeout, want_stdout=False):
+    """Run ffmpeg at the lowest priority -> (stdout bytes, stderr text)."""
+    if os.path.exists("/usr/bin/nice"):
+        cmd = ["/usr/bin/nice", "-n", "19"] + cmd
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE if want_stdout else subprocess.DEVNULL,
+                         stderr=subprocess.PIPE)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise IOError("timeout")
+    return out or b"", err.decode("utf-8", "ignore")
+
+
 def detect(src, timeout=900, noise="-33dB", min_sil=0.3):
-    """Run ffmpeg silencedetect on a file or URL (lowest CPU / IO priority)."""
+    """The pauses of a file or URL -> (duration, [(start, end)]).
+
+    First ffmpeg's own silencedetect filter.  Some receiver images ship an ffmpeg built without that
+    filter (or without the resampler): then ffmpeg only decodes the audio to raw 16-bit samples and
+    the pauses are found here, in Python, on the loudness of every 20 ms."""
     ff = ffmpeg_path()
     if not ff:
         raise IOError("ffmpeg")
-    cmd = [ff, "-hide_banner", "-nostats", "-vn", "-i", src, "-ac", "1", "-ar", "8000",
-           "-af", "silencedetect=noise=%s:d=%s" % (noise, min_sil), "-f", "null", "-"]
-    if os.path.exists("/usr/bin/nice"):
-        cmd = ["/usr/bin/nice", "-n", "19"] + cmd
-    if os.path.exists("/usr/bin/ionice"):
-        cmd = ["/usr/bin/ionice", "-c", "3"] + cmd
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    t0 = time.time()
-    err = []
-    while True:
-        line = p.stderr.readline()
-        if not line:
-            break
-        err.append(line.decode("utf-8", "ignore"))
-        if time.time() - t0 > timeout:
-            p.kill()
-            raise IOError("timeout")
-    p.wait()
-    return parse_silences(u"".join(err))
+    _o, err = _run([ff, "-hide_banner", "-nostats", "-vn", "-i", src,
+                    "-af", "silencedetect=noise=%s:d=%s" % (noise, min_sil), "-f", "null", "-"], timeout)
+    LAST["err"] = u" ".join(l.strip() for l in err.splitlines()[-3:])
+    dur, sils = parse_silences(err)
+    if sils:
+        LAST["how"] = "filter"
+        return dur, sils
+    # the fallback: raw samples, loudness here
+    pcm, err2 = b"", u""
+    for extra in (["-ac", "1", "-ar", "4000"], ["-ac", "1"], []):
+        pcm, err2 = _run([ff, "-hide_banner", "-nostats", "-vn", "-i", src] + extra +
+                         ["-f", "s16le", "-acodec", "pcm_s16le", "-"], timeout, want_stdout=True)
+        if pcm:
+            rate, chans = _pcm_format(err2, extra)
+            if rate:
+                break
+    if not pcm:
+        LAST["how"] = None
+        LAST["err"] = (LAST["err"] + u" | " + u" ".join(l.strip() for l in err2.splitlines()[-2:]))[-400:]
+        return dur, []
+    LAST["how"] = "pcm"
+    return pcm_silences(pcm, rate, chans, noise_db=float(noise.replace("dB", "")), min_sil=min_sil)
+
+
+def _pcm_format(err, extra):
+    """(sample rate, channels) of ffmpeg's output from what we asked or what it printed."""
+    rate = int(extra[extra.index("-ar") + 1]) if "-ar" in extra else None
+    chans = 1 if "-ac" in extra else None
+    m = re.search(r"Output #0.*?Audio: pcm_s16le[^,]*, (\d+) Hz, (mono|stereo|(\d+) channels)", err, re.S)
+    if m:
+        rate = rate or int(m.group(1))
+        if chans is None:
+            chans = 1 if m.group(2) == "mono" else (2 if m.group(2) == "stereo" else int(m.group(3)))
+    return rate, chans or 1
+
+
+def pcm_silences(pcm, rate, chans=1, noise_db=-33.0, min_sil=0.3, frame_ms=20):
+    """Pauses in raw 16-bit little-endian samples: frames of 20 ms whose loudest sample is below
+    noise_db (dB of full scale) for at least min_sil seconds."""
+    import array
+    a = array.array("h")
+    a.frombytes(pcm[:len(pcm) // 2 * 2])
+    if sys.byteorder != "little":
+        a.byteswap()
+    step = max(1, chans)
+    n = len(a) // step
+    dur = n / float(rate)
+    fl = max(1, int(rate * frame_ms / 1000.0))
+    limit = 32768.0 * (10.0 ** (noise_db / 20.0))
+    need = max(1, int(round(min_sil * 1000.0 / frame_ms)))
+    out, run_start, quiet = [], None, 0
+    nfr = n // fl
+    for i in range(nfr):
+        seg = a[i * fl * step:(i + 1) * fl * step]
+        lo, hi = min(seg), max(seg)
+        loud = max(hi, -lo)
+        if loud < limit:
+            if run_start is None:
+                run_start = i
+            quiet += 1
+        else:
+            if run_start is not None and quiet >= need:
+                out.append((run_start * fl / float(rate), i * fl / float(rate)))
+            run_start, quiet = None, 0
+        if i % 2000 == 1999:
+            time.sleep(0.001)                          # let the GUI thread run
+    if run_start is not None and quiet >= need:
+        out.append((run_start * fl / float(rate), dur))
+    return dur, out
 
 
 def align(n_ayat, weights, dur, sils, lead_weight=0.0):

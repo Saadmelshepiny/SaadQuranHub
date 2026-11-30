@@ -25,7 +25,7 @@ SITES = [
     (u"everyayah.com (صوت الآيات - استوديو الحفظ)", "https://everyayah.com/data/Alafasy_128kbps/001001.mp3", 2048),
     (u"mp3quran ayat_timing (تزامن الآيات)", "https://mp3quran.net/api/v3/ayat_timing/reads", 2048),
     (u"api.quranpedia.net (موسوعة المصاحف)", "https://api.quranpedia.net/v1/reciters", 2048),
-    (u"tvquran.com (مصاحف تلفزيون القرآن)", "https://www.tvquran.com/ar/scholar/94/profile/", 4096),
+    (u"tvquran.com (مصاحف تلفزيون القرآن)", data.TVQ_LIST.format(letter="%D8%A3", page=1), 4096),
     (u"ar.assabile.com (قراء السبيل)", "https://ar.assabile.com/quran", 4096),
     (u"ourquraan.com (شيوخ قرآننا)", "https://ourquraan.com/", 4096),
     (u"t.me (قنوات تليجرام العامة)", "https://t.me/s/El_minshawy", 4096),
@@ -136,8 +136,7 @@ def check_reader():
         if have:
             out.append((OK, title, u"موجود بالكامل على الجهاز", u""))
         else:
-            out.append((WARN, title, u"غير مثبّت - يُنزَّل سورة سورة عند الطلب",
-                        u"ثبّت حزمة التفاسير أو نزّلها من (القراءة > تحميل التفاسير)"))
+            out.append((OK, title, u"يُنزَّل سورة سورة عند الطلب (أو كاملاً من القراءة > تحميل التفاسير)", u""))
     for label, fn in ((u"تجربة قراءة النص", lambda: extras.reader_load(112, "text")),
                       (u"تجربة التفسير", lambda: extras.reader_load(112, "tafsir", "muyassar")),
                       (u"تجربة الترجمة", lambda: extras.reader_load(112, "translation"))):
@@ -261,9 +260,11 @@ def check_deep():
             dur, sils = syncpro.detect(wav, timeout=60)
             os.remove(wav)
             good = len(sils) == 1 and abs(sils[0][0] - 1.0) < 0.2 and abs(sils[0][1] - 2.0) < 0.2
+            how = {"filter": u"فلتر silencedetect", "pcm": u"تحليل الصوت داخل البلاجين"}.get(syncpro.LAST["how"], u"?")
             out.append((OK if good else BAD, u"التزامن التلقائي (ffmpeg)",
-                        u"يسمع الوقف بدقة (%.1f ث)" % (time.time() - t0) if good else u"لم يجد الوقف: %r" % (sils,),
-                        u"" if good else u"نسخة ffmpeg على الجهاز بلا فلتر silencedetect - استخدم المزامنة اليدوية"))
+                        u"يسمع الوقف بدقة (%.1f ث، %s)" % (time.time() - t0, how) if good else
+                        u"لم يجد الوقف: %r | ffmpeg: %s" % (sils, syncpro.LAST["err"][-160:]),
+                        u"" if good else u"أرسل هذا السطر للمطوّر - المزامنة اليدوية تعمل حتى ذلك"))
         out.append((OK, u"تلاوات لها مزامنة محفوظة", u"%d" % syncpro.count(), u""))
     except Exception as e:
         out.append((WARN, u"التزامن التلقائي (ffmpeg)", _err(e), u""))

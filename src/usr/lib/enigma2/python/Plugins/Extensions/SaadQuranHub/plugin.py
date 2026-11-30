@@ -89,7 +89,7 @@ from . import packs
 from . import house
 from . import ui
 
-PLUGIN_VERSION = "2.2.1"
+PLUGIN_VERSION = "2.2.2"
 GITHUB_REPO = "Saadmelshepiny/SaadQuranHub"
 GITHUB_INFO = "https://raw.githubusercontent.com/%s/main/version.json" % GITHUB_REPO
 
@@ -2570,8 +2570,10 @@ class Hub17Bg(object):
 
 
 
-BUILD = 36             # one number for both editions (the "what's new" screen and the changelog)
+BUILD = 37             # one number for both editions (the "what's new" screen and the changelog)
 CHANGELOG = [
+    (37, [u"التزامن التلقائي يعمل حتى لو كانت نسخة ffmpeg على الجهاز بلا فلتر silencedetect: الوقف يُكتشف داخل البلاجين",
+          u"الفحص الذاتي: tvquran.com يُفحص بنفس الصفحة التي يستعملها البلاجين، والتفاسير التي تُنزَّل عند الطلب لم تعد تحذيراً"]),
     (36, [u"إصلاح: كاشف التهنيج لم يكن يعمل وكان يسجّل خطأ tick32 كل دقيقة (تعارض اسم مع عدّاد انقطاع الإذاعة)"]),
     (35, [u"🧊 كاشف التهنيج: يسجّل أي توقف للشاشة والسطر المسؤول عنه (MENU ← الثبات والثقة، أو /stalls في البوت)",
           u"🧪 فحص ذاتي شامل على جهازك: نص المصحف (6236 آية)، الختم، سرعة الرسم، كل الشاشات، الأزرار، ffmpeg، البوت - والتقرير يصل على تليجرام بالأمر /selftest",
