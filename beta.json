@@ -1,8 +1,8 @@
 {
-  "version": "2.4",
-  "ipk": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub_2.4_all.ipk",
-  "sha256": "d6a446e052af0a23a436b9ab34739af92970f70c43c88f7e38e4b7fcadab4341",
-  "ipk_lite": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub-lite_2.4_all.ipk",
-  "sha256_lite": "783f4e3f3d225e5e55ff25b9a1989caf01d1be46308f3fc030b328aa9597da8b",
-  "notes": "اتصال اختياري بـ Saad Core: صفحة /quran على 8787 وأوامر في بوت النواة وحدث quran.now_playing"
+  "version": "2.3",
+  "ipk": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub_2.3_all.ipk",
+  "sha256": "e6297b9d346ae97fcc1b6c5e6408cfa269c383e137937bdca2d8782827fda70d",
+  "ipk_lite": "https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/ipk/beta/enigma2-plugin-extensions-saadquranhub-lite_2.3_all.ipk",
+  "sha256_lite": "bab7e18da8cf3714ba7903f9d7edaa87636d92200e940b677a88e469d9877e1e",
+  "notes": "رموز أقوى (6 أرقام وحد للمحاولات) • صورة القناة تعود تلقائياً بعد فيديو تليجرام • مساحة تلقائية للصوت المحفوظ"
 }

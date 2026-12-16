@@ -83,7 +83,6 @@ from . import hddcache
 from . import dlna
 from . import syncpro
 from . import guard
-from . import coreglue
 from . import quiz
 from . import safeupdate
 from . import packs
@@ -1820,7 +1819,7 @@ class Hub16Bg(object):
 
     # -- Telegram bot --------------------------------------------------------------------------
     def bot_token(self):
-        return (self.cfg.get("tg_token") or coreglue.secret_token() or tgbot.default_token() or u"").strip()
+        return (self.cfg.get("tg_token") or tgbot.default_token() or u"").strip()
 
     def bot_enabled(self):
         return bool(self.bot_token()) and self.cfg.get("tg_bot", True)
@@ -2584,8 +2583,6 @@ class Hub17Bg(object):
 
 from .version import BUILD   # one number for both editions (the "what's new" screen and the changelog)
 CHANGELOG = [
-    (39, [u"🧩 يتصل بـ Saad Core إن كانت مثبّتة: صفحة /quran على المنفذ 8787، وأوامر /quran و/ayah في بوت النواة، وحدث quran.now_playing للبلاجينات الأخرى. بدونها يعمل كما هو",
-          u"لا يعيد تشغيل الواجهة بعد التحديث أثناء تسجيل أو إذا اعترض بلاجين آخر، ولا يحلّل الصوت بـ ffmpeg أثناء التسجيل"]),
     (38, [u"🔐 رموز أقوى: ربط بوت تليجرام والتحكم من الجوال بـ 6 أرقام، و5 محاولات خاطئة توقف المحاولة ربع ساعة",
           u"📺 بعد فيديو تليجرام: إذا لم تعد صورة القناة يُعاد تشغيلها تلقائياً (بدل فصل الكهرباء)",
           u"💾 مساحة ما سمعته سابقاً: تلقائية (10% من المساحة الفارغة حتى 20 جيجا) بدل 20 جيجا ثابتة",
@@ -2659,7 +2656,6 @@ def note_error(line):
         ERRBUF.append(u"%s %s" % (time.strftime("%H:%M:%S"), line))
         del ERRBUF[:-40]
         _ERRCOUNT[0] += 1
-        coreglue.log_error(line)                 # 3.4: also in Saad Core's log (no-op without it)
 
 
 _ERRCOUNT = [0]
@@ -3968,50 +3964,6 @@ def audio_quota_label(cfg):
     return u"%s جيجا" % v
 
 
-class Hub34Bg(object):
-    """3.4: Saad Core (optional)."""
-    _core_started = False
-
-    def core_start(self):
-        """Once, on a thread: the core reads its files on first use (never on the GUI thread)."""
-        if self._core_started or coreglue.saadcore is None:
-            return
-        self._core_started = True
-        hooks = {"now": self.core_now, "now_text": self.tg_now_text, "pause": self.toggle_pause,
-                 "stop": self.stop_play, "next": lambda: self.step(1), "ayah": self.tg_ayah_text,
-                 "token": lambda: (self.cfg.get("tg_token") or tgbot.default_token() or u"").strip()}
-        t = threading.Thread(target=lambda: coreglue.setup(PLUGIN_VERSION, hooks, qlog))
-        t.daemon = True
-        t.start()
-
-    def core_now(self):
-        """What plays now, for the core (web page, events).  GUI thread."""
-        if not Player.active:
-            return {"playing": False, "paused": False, "title": u"", "source": "quran"}
-        rec, sub = QHNow.split_title(Player.cur_title or u"")
-        out = {"playing": True, "paused": bool(self.is_paused()), "title": Player.cur_title or u"",
-               "reciter": rec or u"", "surah": extras.surah_of_title(Player.cur_title) or 0,
-               "live": bool(self.cur_live), "source": "quran"}
-        try:
-            _pct, out["time"] = self.progress()
-            cur = self.verse_now()
-            if cur and self.verse_exact():
-                out["ayah_ref"] = u"%s %d" % (data.surah_name(cur[0]), cur[1])
-                out["ayah_text"] = extras.sanitize(dict(extras.local_verses(cur[0]) or []).get(cur[1], u""))[:400]
-        except Exception:
-            pass
-        return out
-
-    def core_np(self):
-        if coreglue.SC is None:
-            return
-        try:
-            n = self.core_now()
-            coreglue.now_playing(dict((k, v) for k, v in n.items() if k not in ("time", "ayah_text", "ayah_ref")))
-        except Exception as e:
-            qlog("core np: %r" % (e,))
-
-
 class Hub33Bg(object):
     """3.3: the TV picture after a Telegram video."""
     _vc_timer = None
@@ -4194,14 +4146,6 @@ class Hub32Bg(object):
         rows.append((True if not self.cfg.get("safe_mode") else None, u"الوضع الآمن",
                      u"متوقف (كل المزايا تعمل)" if not self.cfg.get("safe_mode") else u"يعمل - مزايا ثقيلة مطفأة",
                      u"" if not self.cfg.get("safe_mode") else u"MENU ← الثبات والثقة لإلغائه"))
-        # Saad Core (optional)
-        if coreglue.saadcore is None:
-            rows.append((True, u"Saad Core", u"غير مثبّتة - البلاجين يعمل وحده", u""))
-        elif coreglue.available():
-            rows.append((True, u"Saad Core", u"متصل: /quran على المنفذ 8787، وأوامر /quran /ayah في بوت النواة%s" % (
-                u"، والتوكن منقول" if coreglue.STATE["migrated"] else u""), u""))
-        else:
-            rows.append((None, u"Saad Core", u"مثبّتة لكن الاتصال فشل: %s" % (coreglue.STATE["error"] or u"لم يبدأ بعد"), u""))
         # the settings can be written
         try:
             d = data.home_dir()
@@ -4263,7 +4207,7 @@ class Hub32Bg(object):
             self.bot.send(chat, u"تعذّر التصدير: %s" % e)
 
 
-class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg, Hub33Bg, Hub34Bg):
+class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg, Hub33Bg):
     """Everything that must survive closing/minimising the screen."""
 
     def __init__(self):
@@ -6519,7 +6463,7 @@ class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg, 
 
     def auto_sync(self, n):
         """No exact timing for this recording: let the receiver listen to it in the background."""
-        use_ff = guard.feat(self.cfg, "auto_sync") and coreglue.recording_now() is not True
+        use_ff = guard.feat(self.cfg, "auto_sync")
         use_lib = guard.feat(self.cfg, "lib_timings")
         if not (use_ff or use_lib) or self.cur_live:
             return
@@ -7070,7 +7014,6 @@ def _stop_play_kept(self):
     again cleanly, at most twice - no more pulling the plug."""
     was_video = bool(self.cur_video)
     r = _stop_play_33(self)
-    self.core_np()
     if was_video:
         try:
             video_plane_undo()
@@ -7081,17 +7024,6 @@ def _stop_play_kept(self):
 
 
 Background.stop_play = _stop_play_kept
-
-_toggle_pause_33 = Background.toggle_pause
-
-
-def _toggle_pause_kept(self):
-    r = _toggle_pause_33(self)
-    self.core_np()
-    return r
-
-
-Background.toggle_pause = _toggle_pause_kept
 
 
 def video_res():
@@ -7119,9 +7051,7 @@ def _start_item_kept(self, item):
     except Exception as e:
         qlog("kept copy: %r" % (e,))
     _PLAYCOUNT[0] += 1
-    r = _start_item_33(self, item)
-    self.core_np()
-    return r
+    return _start_item_33(self, item)
 
 
 _PLAYCOUNT = [0]
@@ -11847,7 +11777,6 @@ class QuranHub(Screen):
             if v is not None and v.strip():
                 BG.cfg["tg_token"] = v.strip()
                 BG.save()
-                coreglue.save_token(v.strip())
                 BG.bot_stop()
                 BG.bot_start()
                 self.qh_status_text(u"تم حفظ التوكن وإعادة تشغيل البوت")
@@ -12274,17 +12203,8 @@ class QuranHub(Screen):
         except Exception:
             pass
 
-    def update_restart(self, yes=None, force=False):
+    def update_restart(self, yes=None):
         if yes:
-            ok, why = coreglue.can_restart_gui(u"Saad Quran Hub: تحديث")
-            if not ok and not force:
-                from Screens.MessageBox import MessageBox
-                return self.session.openWithCallback(lambda y: self.update_restart(y, True), MessageBox,
-                                                     u"إعادة تشغيل الواجهة الآن ستقطع: %s\nأعد التشغيل رغم ذلك؟\n"
-                                                     u"(أو أعد التشغيل لاحقاً - الإصدار الجديد مثبّت)" % why,
-                                                     MessageBox.TYPE_YESNO, default=False)
-            if coreglue.restart_gui(self.session):
-                return
             try:
                 from Screens.Standby import TryQuitMainloop
                 self.session.open(TryQuitMainloop, 3)
@@ -14058,10 +13978,6 @@ def autostart(reason, **kwargs):
             BG.ensure_timer()
         except Exception as e:
             qlog("autostart: %s" % e)
-        try:
-            BG.core_start()                      # 3.4: Saad Core, if installed (on a thread)
-        except Exception as e:
-            qlog("saad core: %s" % e)
         try:
             if not _BOOT:
                 tm, c = make_timer(boot_ayah)

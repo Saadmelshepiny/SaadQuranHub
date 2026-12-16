@@ -9,7 +9,5 @@ EXT = os.environ.get("SQH_EXT") or os.path.join(HERE, "..", "src", "usr", "lib",
 EXT = os.path.abspath(EXT)
 PLUGDIR = os.path.join(EXT, "SaadQuranHub")
 ext = types.ModuleType("Plugins.Extensions"); ext.__path__ = [EXT]
-if os.environ.get("SQH_EXTRA_EXT"):              # e.g. a folder holding SaadCore (test_34)
-    ext.__path__.append(os.environ["SQH_EXTRA_EXT"])
 sys.modules["Plugins.Extensions"] = ext; sys.modules["Plugins"].Extensions = ext
 from Plugins.Extensions.SaadQuranHub import plugin as P
