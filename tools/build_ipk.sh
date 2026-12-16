@@ -8,8 +8,10 @@
 #          src/gz saadquranhub https://raw.githubusercontent.com/Saadmelshepiny/SaadQuranHub/main/feed
 set -e
 cd "$(dirname "$0")/.."
-V=$(sed -n 's/^Version: //p' src/CONTROL/control)
 PD=usr/lib/enigma2/python/Plugins/Extensions/SaadQuranHub
+V=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' src/$PD/version.py)     # the one place the version is written
+[ -n "$V" ] || { echo "no VERSION in version.py"; exit 1; }
+sed -i "s/^Version: .*/Version: $V/; s/^\(Description: Saad Quran Hub\) [0-9][0-9.]* /\1 $V /" src/CONTROL/control
 mkdir -p ipk feed pack
 python3 tools/make_seal.py                       # SHA-256 of the Quran data goes into the package
 OUT_DIR="$PWD/ipk"

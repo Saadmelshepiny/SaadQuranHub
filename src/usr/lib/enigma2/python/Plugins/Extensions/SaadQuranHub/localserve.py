@@ -237,6 +237,8 @@ class HomeRadio(object):
 
     def __init__(self, files, pin, shuffle=True):
         self.files, self.pin, self.shuffle = files, str(pin), shuffle
+        from . import remote as _r
+        self.limiter = _r.Limiter()
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -246,10 +248,15 @@ class HomeRadio(object):
                 pass
 
             def do_GET(self):
-                if urlparse(self.path).path != "/radio/%s.mp3" % outer.pin:
+                from . import remote as _r
+                ip = self.client_address[0]
+                if outer.limiter.blocked(ip) or not _r.pin_ok(urlparse(self.path).path, "/radio/%s.mp3" % outer.pin):
+                    if not outer.limiter.blocked(ip):
+                        outer.limiter.fail(ip)
                     self.send_response(404)
                     self.end_headers()
                     return
+                outer.limiter.ok(ip)
                 self.send_response(200)
                 self.send_header("Content-Type", "audio/mpeg")
                 self.send_header("Cache-Control", "no-cache")

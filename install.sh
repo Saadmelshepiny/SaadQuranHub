@@ -18,4 +18,4 @@ opkg install --force-reinstall /tmp/saadquranhub.ipk && rm -f /tmp/saadquranhub.
 # later updates also come from the receiver's own "software update" (opkg feed)
 echo "src/gz saadquranhub $REPO/feed" > /etc/opkg/saadquranhub-feed.conf
 echo "Saad Quran Hub installed - restarting the GUI ..."
-killall -9 enigma2 >/dev/null 2>&1
+init 4; sleep 3; init 3       # a clean GUI restart: the settings are saved first (not killall -9)

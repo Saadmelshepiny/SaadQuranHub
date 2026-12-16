@@ -89,7 +89,7 @@ from . import packs
 from . import house
 from . import ui
 
-PLUGIN_VERSION = "2.2.2"
+from .version import VERSION as PLUGIN_VERSION   # 3.3: written only in version.py
 GITHUB_REPO = "Saadmelshepiny/SaadQuranHub"
 GITHUB_INFO = "https://raw.githubusercontent.com/%s/main/version.json" % GITHUB_REPO
 
@@ -1890,19 +1890,23 @@ class Hub16Bg(object):
             self.bot.send(o["id"], text)
 
     def tg_new_pin(self):
-        import random
-        self.tg_pin = "%04d" % random.randint(1000, 9999)
-        self.tg_pin_until = time.time() + 300
-        popup(u"رمز ربط بوت تليجرام:  %s\nأرسله للبوت من جوالك خلال 5 دقائق" % self.tg_pin, 60)
+        self.tg_pin = remote.new_pin(6)
+        self.tg_pin_until = time.time() + 600
+        self.tg_pin_bad = 0
+        popup(u"رمز ربط بوت تليجرام:  %s\nأرسله للبوت من جوالك خلال 10 دقائق" % self.tg_pin, 60)
         return self.tg_pin
+
+    tg_pin_bad = 0
 
     def tg_pair(self, chat, text, msg):
         if self.tg_bad is None:
             self.tg_bad = {}
         bad = self.tg_bad.get(chat, [0, 0])
-        if bad[0] >= 5 and time.time() - bad[1] < 600:
+        if bad[0] >= 5 and time.time() - bad[1] < 900:
             return
-        if self.tg_pin and text == self.tg_pin and time.time() < self.tg_pin_until:
+        if bad[0] >= 5:
+            bad = [0, 0]
+        if self.tg_pin and remote.pin_ok(text, self.tg_pin) and time.time() < self.tg_pin_until:
             name = (msg.get("from") or {}).get("first_name") or u"?"
             owners = [o for o in self.tg_owners() if int(o.get("id", 0)) != int(chat)]
             owners.append({"id": int(chat), "name": name})
@@ -1915,11 +1919,18 @@ class Hub16Bg(object):
             return
         if text.startswith(u"/start"):
             self.tg_new_pin()
-            self.bot.send(chat, u"🔐 هذا البوت خاص بريسيفر صاحبه.\nأرسل الرمز المكوّن من 4 أرقام الظاهر الآن على شاشة التلفزيون.")
+            self.bot.send(chat, u"🔐 هذا البوت خاص بريسيفر صاحبه.\nأرسل الرمز المكوّن من 6 أرقام الظاهر الآن على شاشة التلفزيون.")
             return
-        if text.isdigit() and len(text) == 4:
+        if text.isdigit() and 4 <= len(text) <= 8:
             self.tg_bad[chat] = [bad[0] + 1, time.time()]
-            self.bot.send(chat, u"❌ الرمز غير صحيح أو انتهت صلاحيته. اكتب /start لرمز جديد.")
+            self.tg_pin_bad += 1
+            if self.tg_pin and self.tg_pin_bad >= 20:          # many wrong codes from anywhere: this code is spent
+                self.tg_pin = None
+                popup(u"⚠️ محاولات ربط كثيرة خاطئة على بوت تليجرام - أُلغي الرمز. اكتب /start من جوالك لرمز جديد.", 20)
+                qlog("tg pair: 20 wrong codes, pin dropped")
+            left = 5 - self.tg_bad[chat][0]
+            self.bot.send(chat, u"❌ الرمز غير صحيح أو انتهت صلاحيته. اكتب /start لرمز جديد." +
+                          (u" (بقي %d محاولات)" % left if left > 0 else u"\nانتظر ربع ساعة."))
             return
         if self.tg_warned is None:
             self.tg_warned = {}
@@ -2570,8 +2581,12 @@ class Hub17Bg(object):
 
 
 
-BUILD = 37             # one number for both editions (the "what's new" screen and the changelog)
+from .version import BUILD   # one number for both editions (the "what's new" screen and the changelog)
 CHANGELOG = [
+    (38, [u"🔐 رموز أقوى: ربط بوت تليجرام والتحكم من الجوال بـ 6 أرقام، و5 محاولات خاطئة توقف المحاولة ربع ساعة",
+          u"📺 بعد فيديو تليجرام: إذا لم تعد صورة القناة يُعاد تشغيلها تلقائياً (بدل فصل الكهرباء)",
+          u"💾 مساحة ما سمعته سابقاً: تلقائية (10% من المساحة الفارغة حتى 20 جيجا) بدل 20 جيجا ثابتة",
+          u"🔢 رقم الإصدار مكتوب في مكان واحد (version.py)"]),
     (37, [u"التزامن التلقائي يعمل حتى لو كانت نسخة ffmpeg على الجهاز بلا فلتر silencedetect: الوقف يُكتشف داخل البلاجين",
           u"الفحص الذاتي: tvquran.com يُفحص بنفس الصفحة التي يستعملها البلاجين، والتفاسير التي تُنزَّل عند الطلب لم تعد تحذيراً"]),
     (36, [u"إصلاح: كاشف التهنيج لم يكن يعمل وكان يسجّل خطأ tick32 كل دقيقة (تعارض اسم مع عدّاد انقطاع الإذاعة)"]),
@@ -2903,9 +2918,8 @@ class Hub18Bg(object):
 
     def station_url(self):
         """Start the home stream (once) and give its address."""
-        if not self.cfg.get("remote_pin"):
-            import random
-            self.cfg["remote_pin"] = "%04d" % random.randint(0, 9999)
+        if len(self.cfg.get("remote_pin") or u"") < 6:
+            self.cfg["remote_pin"] = remote.new_pin(6)
             self.save()
         if self.station is None:
             try:
@@ -2964,9 +2978,9 @@ class Hub19Bg(object):
     def init19(self):
         try:
             AUDIO.enabled = self.cfg.get("audio_cache", True)
-            AUDIO.quota = int(float(self.cfg.get("audio_quota", 20)) * 1024 ** 3)
         except Exception:
             pass
+        data.DISK.put(lambda: setattr(AUDIO, "quota", audio_quota_bytes(self.cfg)))
         data.DISK.put(AUDIO.preload)
 
         def journal():
@@ -3924,6 +3938,82 @@ class Hub31Bg(object):
         return free
 
 
+def audio_quota_bytes(cfg):
+    """3.3: the space kept for audio heard before.  Default "auto": 10% of the free space of the disk
+    (counting what the cache already holds), at least 1 GB, at most 20 GB - a disk full of
+    recordings is not filled by the plugin."""
+    v = cfg.get("audio_quota", "auto")
+    if v != "auto":
+        try:
+            return int(float(v) * 1024 ** 3)
+        except Exception:
+            pass
+    G = 1024 ** 3
+    try:
+        st = os.statvfs(data.home_dir("audio") or data.home_dir())
+        free = st.f_bavail * st.f_frsize + AUDIO.total()
+        return int(max(1 * G, min(20 * G, free * 0.10)))
+    except Exception:
+        return 5 * G
+
+
+def audio_quota_label(cfg):
+    v = cfg.get("audio_quota", "auto")
+    if v == "auto":
+        return u"تلقائي (%s)" % data.fmt_bytes(AUDIO.quota)
+    return u"%s جيجا" % v
+
+
+class Hub33Bg(object):
+    """3.3: the TV picture after a Telegram video."""
+    _vc_timer = None
+
+    def video_care(self, step):
+        if step == 0:
+            self._vc_tries = 0
+        if self._vc_timer is None:
+            self._vc_timer, self._vc_conn = make_timer(lambda: self.video_care(1))
+        if step == 0:
+            self._vc_timer.start(3000, True)
+            return
+        try:
+            if Player.active:
+                return                                     # something else plays now
+            nav = self.session.nav
+            ref = nav.getCurrentlyPlayingServiceReference()
+            if ref is None or not self.is_tv_ref(ref):
+                return
+            try:
+                if int(ref.toString().split(":")[2], 16) in (2, 0x0A):
+                    return                                 # a radio channel has no picture anyway
+            except Exception:
+                pass
+            res = video_res()
+            if res is None or (res[0] > 0 and res[1] > 0):
+                if self._vc_tries:
+                    qlog("video care: picture back after %d restart(s) %r" % (self._vc_tries, res))
+                return
+            if self._vc_tries >= 2:
+                qlog("video care: still no picture after 2 restarts")
+                self.tg_notify(u"⚠️ بعد فيديو تليجرام لم تعد صورة القناة. غيّر القناة مرة، وإن لم تعد أرسل /stalls و/selftest.")
+                return
+            self._vc_tries += 1
+            qlog("video care: black picture %r after the video -> restart %d of the channel" % (res, self._vc_tries))
+            nav.stopService()
+
+            def again(r=ref):
+                try:
+                    if not Player.active:
+                        self.session.nav.playService(r)
+                except Exception as e:
+                    qlog("video care replay: %r" % (e,))
+                self._vc_timer.start(4000, True)
+            self._vc_timer2, self._vc_conn2 = make_timer(again)
+            self._vc_timer2.start(1500, True)
+        except Exception as e:
+            qlog("video care: %r" % (e,))
+
+
 class Hub32Bg(object):
     """3.2: stability and trust - the stall watch, the seal of the Quran data, the self-test on the
     real receiver, the weekly report, the beta channel."""
@@ -4117,7 +4207,7 @@ class Hub32Bg(object):
             self.bot.send(chat, u"تعذّر التصدير: %s" % e)
 
 
-class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg):
+class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg, Hub33Bg):
     """Everything that must survive closing/minimising the screen."""
 
     def __init__(self):
@@ -6064,9 +6154,13 @@ class Background(Hub16Bg, Hub17Bg, Hub18Bg, Hub19Bg, Hub21Bg, Hub31Bg, Hub32Bg):
     def remote_enable(self, on, quiet=False):
         self.cfg["remote_web"] = bool(on)
         if on:
-            if not self.cfg.get("remote_pin"):
-                import random
-                self.cfg["remote_pin"] = "%04d" % random.randint(0, 9999)
+            if len(self.cfg.get("remote_pin") or u"") < 6:
+                old = self.cfg.get("remote_pin")
+                self.cfg["remote_pin"] = remote.new_pin(6)
+                self.save()
+                if old:                              # 3.3: the 4-digit codes are replaced once
+                    self.tg_notify(u"🔐 رمز التحكم من الجوال صار 6 أرقام: %s\nأدخله مرة واحدة في صفحة الجوال." % self.cfg["remote_pin"])
+                    popup(u"🔐 رمز التحكم من الجوال تغيّر إلى 6 أرقام: %s" % self.cfg["remote_pin"], 15)
             if self.remote is None:
                 self.remote = remote.RemoteServer(pin=self.cfg["remote_pin"])
             ok = self.remote.start()
@@ -6909,6 +7003,39 @@ class QHMiniBar(Screen):
     def k_pause(self):
         if self.remote_on():
             self.qh_bg.toggle_pause()
+
+
+_stop_play_33 = Background.stop_play
+
+
+def _stop_play_kept(self):
+    """3.3: after a Telegram video, check that the TV picture really came back (stop_play itself is
+    unchanged).  A decoder left hanging by the video gives a black screen: the channel is then started
+    again cleanly, at most twice - no more pulling the plug."""
+    was_video = bool(self.cur_video)
+    r = _stop_play_33(self)
+    if was_video:
+        try:
+            video_plane_undo()
+        except Exception:
+            pass
+        self.video_care(0)
+    return r
+
+
+Background.stop_play = _stop_play_kept
+
+
+def video_res():
+    """(width, height) of the picture the decoder shows now, or None when it cannot be read."""
+    out = []
+    for n in ("xres", "yres"):
+        try:
+            with open("/proc/stb/vmpeg/0/" + n) as f:
+                out.append(int(f.read().strip() or "0", 16))
+        except Exception:
+            return None
+    return tuple(out)
 
 
 _start_item_33 = Background.start_item
@@ -10205,8 +10332,8 @@ class QuranHub(Screen):
         free = data.disk_free(d)
         it = [(u"القرص: %s  •  المتاح %s" % (os.path.dirname(d), data.fmt_bytes(free) if free is not None else u"?"), lambda: None),
               (u"حفظ ما أسمعه على القرص (يعمل بدون إنترنت): %s" % self._on(cfg.get("audio_cache", True)), self.acache_toggle),
-              (u"الحد الأقصى لما سمعته سابقاً: %s جيجا (المستخدم %s)" % (
-                  cfg.get("audio_quota", 20), data.fmt_bytes(AUDIO.total())), self.acache_quota),
+              (u"الحد الأقصى لما سمعته سابقاً: %s (المستخدم %s)" % (
+                  audio_quota_label(cfg), data.fmt_bytes(AUDIO.total())), self.acache_quota),
               (u"مسح ما سمعته سابقاً من القرص", self.acache_clear),
               (u"رسم المصحف كاملاً مسبقاً (أثناء وضع الانتظار): %s  (%d/604)" % (
                   self._on(cfg.get("mushaf_pre", True)), int((cfg.get("mpre") or {}).get("page", 0))),
@@ -10229,11 +10356,16 @@ class QuranHub(Screen):
         def setq(c=None):
             if c:
                 BG.cfg["audio_quota"] = c[1]
-                AUDIO.quota = int(c[1] * 1024 ** 3)
                 BG.save()
-                _bg_thread(AUDIO.trim)
-                self.qh_status_text(u"الحد الأقصى: %s جيجا" % c[1])
-        self._choice(u"أقصى مساحة لما سمعته سابقاً", [(u"%s جيجا" % g, g) for g in (2, 5, 10, 20, 50, 100)], setq)
+
+                def apply():
+                    AUDIO.quota = audio_quota_bytes(BG.cfg)
+                    AUDIO.trim()
+                _bg_thread(apply)
+                self.qh_status_text(u"الحد الأقصى: %s" % audio_quota_label(BG.cfg))
+        self._choice(u"أقصى مساحة لما سمعته سابقاً",
+                     [(u"تلقائي: 10% من المساحة الفارغة، حتى 20 جيجا (مستحسن)", "auto")] +
+                     [(u"%s جيجا" % g, g) for g in (2, 5, 10, 20, 50, 100)], setq)
 
     def acache_clear(self):
         _bg_thread(AUDIO.clear)

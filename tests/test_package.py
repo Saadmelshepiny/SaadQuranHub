@@ -29,9 +29,11 @@ seal = json.load(open(os.path.join(PD, "seal.json")))["files"]
 bad = [r for r, h in seal.items() if not os.path.exists(os.path.join(PD, r)) or hashlib.sha256(open(os.path.join(PD, r), "rb").read()).hexdigest() != h]
 check(len(seal) > 300 and not bad, "seal.json matches the Quran data (%d files) %r" % (len(seal), bad[:3]))
 check("qdata/quran.json.gz" in seal, "the Quran text is sealed")
-ver = re.search(r'^PLUGIN_VERSION = "([^"]+)"', open(os.path.join(PD, "plugin.py"), encoding="utf-8").read(), re.M).group(1)
+ver = re.search(r'^VERSION = "([^"]+)"', open(os.path.join(PD, "version.py"), encoding="utf-8").read(), re.M).group(1)
+check("from .version import VERSION as PLUGIN_VERSION" in open(os.path.join(PD, "plugin.py"), encoding="utf-8").read(),
+      "plugin.py takes its version from version.py")
 ctl = re.search(r"^Version: (.+)$", open(os.path.join(ROOT, "src", "CONTROL", "control")).read(), re.M).group(1)
-check(ver == ctl, "plugin.py %s = control %s" % (ver, ctl))
+check(ver == ctl, "version.py %s = control %s (run tools/build_ipk.sh)" % (ver, ctl))
 for name in ("version.json", "beta.json"):
     p = os.path.join(ROOT, name)
     if not os.path.exists(p): continue

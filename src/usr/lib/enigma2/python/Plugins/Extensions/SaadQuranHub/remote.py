@@ -11,6 +11,7 @@ import json
 import os
 import socket
 import threading
+import time
 
 try:                                    # python 3 (OpenBlackHole) / python 2
     from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -116,7 +117,7 @@ function c(x){fetch(q("/api/cmd?c="+encodeURIComponent(x))).then(st)}
 function p(k,i){fetch(q("/api/play?k="+k+"&i="+i)).then(function(){tab(1);st()})}
 function mm(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
 function st(){fetch(q("/api/state")).then(function(r){
- if(r.status==403){$("pinbox").style.display="flex";return null}return r.json()}).then(function(d){
+ if(r.status==403||r.status==429){$("pinbox").style.display="flex";if(r.status==429){$("pinbox").querySelector("p").textContent="محاولات خاطئة كثيرة - انتظر ربع ساعة ثم أدخل الرمز"}return null}return r.json()}).then(function(d){
  if(!d)return;fail=0;$("off").style.display="none";
  $("t").textContent=d.playing?d.title:"لا يوجد تشغيل";$("s").textContent=d.status||"";
  $("pb").style.width=(d.pct||0)+"%";$("tl").textContent=d.pos!=null?mm(d.pos):"";$("tr").textContent=d.len?mm(d.len):(d.playing?"LIVE":"");
@@ -182,6 +183,53 @@ STATIC_OPEN = ("/", "/manifest.webmanifest", "/sw.js", "/icon-192.png", "/icon-5
                "/icon-maskable-512.png", "/apple-touch-icon.png", "/favicon.ico")
 
 
+def new_pin(n=6):
+    """A random numeric code (secrets: not guessable from earlier codes)."""
+    try:
+        import secrets
+        return u"%0*d" % (n, secrets.randbelow(10 ** n))
+    except ImportError:                              # pragma: no cover
+        import random
+        return u"%0*d" % (n, random.SystemRandom().randint(0, 10 ** n - 1))
+
+
+def pin_ok(given, pin):
+    import hmac
+    return bool(pin) and hmac.compare_digest(str(given or u""), str(pin))
+
+
+class Limiter(object):
+    """3.3: a few wrong codes from one address -> that address waits (a 6-digit code cannot be tried
+    through on the home network)."""
+    def __init__(self, tries=5, window=900):
+        self.tries, self.window = tries, window
+        self.bad = {}
+        self.lock = threading.Lock()
+
+    def blocked(self, ip, now=None):
+        now = now or time.time()
+        with self.lock:
+            n, t0 = self.bad.get(ip, (0, now))
+            if now - t0 > self.window:
+                self.bad.pop(ip, None)
+                return False
+            return n >= self.tries
+
+    def fail(self, ip, now=None):
+        now = now or time.time()
+        with self.lock:
+            n, t0 = self.bad.get(ip, (0, now))
+            if now - t0 > self.window:
+                n, t0 = 0, now
+            self.bad[ip] = (n + 1, t0)
+            if len(self.bad) > 500:
+                self.bad.clear()
+
+    def ok(self, ip):
+        with self.lock:
+            self.bad.pop(ip, None)
+
+
 class RemoteServer(object):
     def __init__(self, port=PORT, pin=""):
         self.port = port
@@ -191,6 +239,7 @@ class RemoteServer(object):
         self.lock = threading.Lock()
         self.httpd = None
         self.thread = None
+        self.limiter = Limiter()
 
     # -- used by the plugin (GUI thread)
     def publish(self, state):
@@ -253,8 +302,13 @@ class RemoteServer(object):
                 qs = parse_qs(u.query)
                 if u.path in STATIC_OPEN:             # the app shell is public; only /api/* needs the PIN
                     return self._static(u.path)
-                if outer.pin and qs.get("pin", [""])[0] != outer.pin:
+                ip = self.client_address[0]
+                if outer.limiter.blocked(ip):
+                    return self._send(429, "too many wrong codes - wait 15 minutes", "text/plain")
+                if outer.pin and not pin_ok(qs.get("pin", [""])[0], outer.pin):
+                    outer.limiter.fail(ip)
                     return self._send(403, "forbidden", "text/plain")
+                outer.limiter.ok(ip)
                 if u.path == "/api/state":
                     return self._send(200, json.dumps(outer.state, ensure_ascii=False), "application/json")
                 if u.path == "/api/cmd":
