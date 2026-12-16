@@ -64,5 +64,10 @@ mix = set(b.id for b in bases if isinstance(b, ast.Name)) | {"Background"}
 new = set(n for n in mix if n.startswith("Hub") and int(n[3:5]) >= 31)
 clash = sorted(name for name, cls in defs.items() if name not in ("cfg", "diag_rows") and len(cls & mix) > 1 and cls & new)
 check(not clash, "background names used twice: %r" % clash)
+
+# the Saad Core link belongs to the owner's private edition only (decided 2026-12-16)
+pub = [f for f in os.listdir(PD) if f.endswith(".py") and ("SaadCore" in open(os.path.join(PD, f), encoding="utf-8").read()
+                                                          or f == "coreglue.py")]
+check(not pub, "the public edition has no Saad Core link: %r" % pub)
 print("package tests: %d OK, %d FAIL" % (ok, fail))
 sys.exit(1 if fail else 0)
