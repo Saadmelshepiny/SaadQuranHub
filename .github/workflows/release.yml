@@ -40,7 +40,7 @@ jobs:
           set -e
           V="${{ github.event.inputs.version }}"
           if [ -z "$V" ]; then
-            F=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- ipk/ \
+            F=$(git diff-tree --root --no-commit-id --name-only -r --diff-filter=AM HEAD -- ipk/ \
                 | grep -E "^ipk/${PACKAGE}_[^_]+_all\.ipk$" | tail -1 || true)
             [ -n "$F" ] || { echo "no new $PACKAGE ipk in this push"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
             V=$(basename "$F" | sed "s/^${PACKAGE}_//; s/_all\.ipk$//")
