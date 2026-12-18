@@ -1,0 +1,81 @@
+# One GitHub release per version, the way Saad Core finds plugins.
+#
+# Runs by itself when a new ipk is pushed into ipk/ : ipk/<package>_<version>_all.ipk
+# -> release v<version> on that commit, with the ipk and <ipk>.sha256 attached.
+# Only the package named in PACKAGE below is released (never a "-lite" ipk: Saad Core
+# treats every ipk in a release as its own package). A version that already has a
+# release is left alone. Run it by hand (Actions -> release -> Run workflow) for an
+# older version, with the commit that built it.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ["ipk/*_all.ipk"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 2.1"
+        required: true
+      commit:
+        description: "Commit to tag (empty = the newest)"
+        required: false
+
+permissions:
+  contents: write
+
+env:
+  PACKAGE: enigma2-plugin-extensions-saadquranhub   # the package this repository publishes
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Which version
+        run: |
+          set -e
+          V="${{ github.event.inputs.version }}"
+          if [ -z "$V" ]; then
+            F=$(git diff --name-only --diff-filter=AM HEAD~1 HEAD -- ipk/ \
+                | grep -E "^ipk/${PACKAGE}_[^_]+_all\.ipk$" | tail -1 || true)
+            [ -n "$F" ] || { echo "no new $PACKAGE ipk in this push"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; }
+            V=$(basename "$F" | sed "s/^${PACKAGE}_//; s/_all\.ipk$//")
+          fi
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "F=${PACKAGE}_${V}_all.ipk" >> "$GITHUB_ENV"
+
+      - name: Check the package
+        if: env.SKIP != '1'
+        run: |
+          set -e
+          test -f "ipk/$F" || { echo "missing ipk/$F"; exit 1; }
+          CTL=$(ar p "ipk/$F" control.tar.gz | tar -xzO ./control)
+          [ "$(echo "$CTL" | sed -n 's/^Version: //p')" = "$V" ] || { echo "control Version is not $V"; exit 1; }
+          [ "$(echo "$CTL" | sed -n 's/^Package: //p')" = "$PACKAGE" ] || { echo "control Package is not $PACKAGE"; exit 1; }
+          if [ "$PACKAGE" = "enigma2-plugin-extensions-saadquranhub" ] && \
+             ar p "ipk/$F" data.tar.gz | tar -tz | grep -qE "coreglue|bot\.conf"; then
+            echo "the public package must not carry the Saad Core link or a bot file"; exit 1
+          fi
+          mkdir out
+          cp "ipk/$F" out/
+          (cd out && sha256sum "$F" > "$F.sha256" && cat "$F.sha256")
+
+      - name: Publish the release
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$V is already released"; exit 0
+          fi
+          T="${{ github.event.inputs.commit }}"
+          [ -n "$T" ] || T="$GITHUB_SHA"
+          N="release-notes/v$V.md"
+          [ -f "$N" ] || { echo "Saad Quran Hub $V" > /tmp/notes.md; N=/tmp/notes.md; }
+          gh release create "v$V" "out/$F" "out/$F.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$T" --title "Saad Quran Hub $V" --notes-file "$N" --latest
